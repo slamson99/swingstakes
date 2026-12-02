@@ -175,15 +175,18 @@ export function PayoutsView() {
       );
     };
 
-    // Only owned, non-cut golfers eligible for Individual prize
-    const ownedGolfers = golfers
-      .map(g => ({ golfer: g, owner: findOwner(g.name), scoreNum: parseScoreNum(g.score) }))
-      .filter(x => x.owner && !x.golfer.isCut)
-      .sort((a, b) => a.scoreNum - b.scoreNum);
+    // Only owned, non-cut golfers with an active score eligible for Individual prize
+    const hasStarted = golfers.some(g => g.score && g.score !== "-" && g.score !== "");
+    const ownedGolfers = hasStarted
+      ? golfers
+          .map(g => ({ golfer: g, owner: findOwner(g.name), scoreNum: parseScoreNum(g.score) }))
+          .filter(x => x.owner && !x.golfer.isCut)
+          .sort((a, b) => a.scoreNum - b.scoreNum)
+      : [];
 
-    let firstLabel = "TBD (Draft / Play Pending)";
+    let firstLabel = hasStarted ? "TBD (Draft Pending)" : "Awaiting Round 1 Tee-Off";
     let firstPerWinner = actualWinnerPrize;
-    let secondLabel = "TBD";
+    let secondLabel = hasStarted ? "TBD" : "Awaiting Round 1 Tee-Off";
     let secondPerWinner = runnerUp;
 
     if (ownedGolfers.length > 0) {
@@ -227,9 +230,9 @@ export function PayoutsView() {
       })
       .sort((a, b) => a.sum - b.sum);
 
-    let teamLabel = "TBD (Draft Pending)";
+    let teamLabel = hasStarted ? "TBD (Draft Pending)" : "Awaiting Round 1 Tee-Off";
     let teamPerWinner = teamTotal;
-    if (teamStandings.length > 0) {
+    if (hasStarted && teamStandings.length > 0) {
       const bestTeam = teamStandings[0].sum;
       const tiedTeams = teamStandings.filter(t => t.sum === bestTeam);
       teamPerWinner = Math.round((teamTotal / tiedTeams.length) * 100) / 100;
@@ -246,8 +249,8 @@ export function PayoutsView() {
   const selectedSweepers = participants.filter(p => selectedToPay.includes(p.id) && !p.paid);
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col lg:flex-row gap-8">
+    <div className="space-y-6 w-full max-w-full overflow-x-hidden">
+      <div className="flex flex-col lg:flex-row gap-6">
 
         {/* Payments Tracker + Pay for Mates */}
         <div className="flex-1 glass-panel p-6 rounded-2xl border border-[var(--border)] relative overflow-hidden flex flex-col">

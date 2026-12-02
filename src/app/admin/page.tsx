@@ -94,6 +94,13 @@ export default function AdminPage() {
   >(null);
   const [pushingDraft, setPushingDraft] = useState(false);
 
+  // WD Replacement state
+  const [wdData, setWdData] = useState<{ affected: any[]; top3Backups: string[]; isWithinOneHour: boolean }>({
+    affected: [],
+    top3Backups: [],
+    isWithinOneHour: false,
+  });
+
   useEffect(() => {
     fetch("/api/admin/auth")
       .then((r) => r.json())
@@ -105,16 +112,19 @@ export default function AdminPage() {
 
   const loadAllData = async () => {
     try {
-      const [sRes, gRes] = await Promise.all([
+      const [sRes, gRes, wdRes] = await Promise.all([
         fetch(`/api/sweepers?tournament=${theme}`),
         fetch(`/api/golf-data?tournament=${theme}`),
+        fetch(`/api/wd-replacement?tournament=${theme}`),
       ]);
       const sData = await sRes.json();
       const gData = await gRes.json();
+      const wdJson = await wdRes.json();
       if (sData.sweepers) setSweepers(sData.sweepers);
       if (sData.source) setDbSource(sData.source);
       if (gData.leaderboard) setGolfers(gData.leaderboard);
       if (gData.tournamentName) setTournamentName(gData.tournamentName);
+      if (wdJson.affected) setWdData({ affected: wdJson.affected, top3Backups: wdJson.top3Backups || [], isWithinOneHour: Boolean(wdJson.isWithinOneHour) });
     } catch (e) {
       console.error(e);
     }
@@ -796,6 +806,67 @@ export default function AdminPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* WD / Pulled-Out Golfer Monitor */}
+      <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
+          <div>
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              ⚠️ WD / Pulled-Out Golfer Monitor ({wdData.affected.length})
+            </h2>
+            <p className="text-xs opacity-60">
+              Detects drafted golfers who withdrew pre-Round 1. Send 3 best-odds backups via WhatsApp or auto-assign within 1hr of tee-off.
+            </p>
+          </div>
+          {wdData.affected.length > 0 && (
+            <button
+              onClick={async () => {
+                const res = await fetch("/api/wd-replacement", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ tournamentSlug: theme, action: "auto-assign" }),
+                });
+                const d = await res.json();
+                alert(`Auto-assigned ${d.assigned?.length || 0} replacement(s) with best available odds!`);
+                await loadAllData();
+              }}
+              className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs"
+            >
+              Auto-Assign Best Odds {wdData.isWithinOneHour ? "(<1hr Active!)" : ""}
+            </button>
+          )}
+        </div>
+
+        {wdData.affected.length === 0 ? (
+          <p className="text-xs opacity-60">✅ All drafted golfers are currently active in the field.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {wdData.affected.map((item) => {
+              const cleanPhone = (item.mobile || "").replace(/[^0-9+]/g, "");
+              const intlPhone = cleanPhone.startsWith("0") ? "61" + cleanPhone.slice(1) : cleanPhone.replace("+", "");
+              const joinUrl = `${typeof window !== "undefined" ? window.location.origin : "https://swingstakes.vercel.app"}/join?sweeper=${encodeURIComponent(item.sweeperName)}`;
+              const waText = `⚠️ Hey ${item.sweeperName}! Your ${item.tierKey.toUpperCase()} golfer *${item.withdrawnGolfer}* has withdrawn from ${tournamentName}.\n\nTop 3 Best-Odds Replacements:\n1. ${item.top3Backups[0] || "TBD"}\n2. ${item.top3Backups[1] || "TBD"}\n3. ${item.top3Backups[2] || "TBD"}\n\nPick yours (or choose another) before 1hr prior to tee-off, otherwise #1 will be auto-assigned:\n👉 ${joinUrl}`;
+              return (
+                <div key={`${item.sweeperId}-${item.tierKey}`} className="bg-red-500/10 border border-red-400/40 rounded-xl p-4 space-y-2 text-xs">
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-sm">{item.sweeperName} ({item.tierKey.toUpperCase()})</span>
+                    <span className="text-red-300 font-bold">OUT: {item.withdrawnGolfer}</span>
+                  </div>
+                  <p className="opacity-75">Top 3 Backups: {item.top3Backups.join(" • ")}</p>
+                  <a
+                    href={`https://wa.me/${intlPhone}?text=${encodeURIComponent(waText)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500 text-black font-bold"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Send 3 Options via WhatsApp
+                  </a>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Auto-Draft & Cache Tools */}

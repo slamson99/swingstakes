@@ -73,6 +73,8 @@ function JoinPortalContent() {
   const [revealOpen, setRevealOpen] = useState(false);
   const [videoLinks, setVideoLinks] = useState<Record<string, string>>({});
   const [bundleCount, setBundleCount] = useState<1 | 2 | 4>(1);
+  const [wdInfo, setWdInfo] = useState<{ affected: any[]; availableBackups: string[] }>({ affected: [], availableBackups: [] });
+  const [customBackup, setCustomBackup] = useState("");
 
   useEffect(() => {
     if (
@@ -90,17 +92,20 @@ function JoinPortalContent() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [sRes, gRes, vRes] = await Promise.all([
+      const [sRes, gRes, vRes, wdRes] = await Promise.all([
         fetch(`/api/sweepers?tournament=${theme}`),
         fetch(`/api/golf-data?tournament=${theme}`),
         fetch(`/api/admin/draft-videos?tournament=${theme}`),
+        fetch(`/api/wd-replacement?tournament=${theme}`),
       ]);
       const sData = await sRes.json();
       const gData = await gRes.json();
       const vData = await vRes.json();
+      const wdData = await wdRes.json();
       if (sData.sweepers) setSweepers(sData.sweepers);
       if (gData.leaderboard) setGolfers(gData.leaderboard);
       if (vData.videos) setVideoLinks(vData.videos);
+      if (wdData.affected) setWdInfo({ affected: wdData.affected, availableBackups: wdData.availableBackups || [] });
     } catch (e) {
       console.error(e);
     } finally {
@@ -182,6 +187,35 @@ function JoinPortalContent() {
     return golfers.find((g) => g.name.toLowerCase() === golferName.trim().toLowerCase()) || null;
   };
 
+  const handleReplaceWD = async (tierKey: string, newGolfer: string) => {
+    if (!activeSweeper || !newGolfer) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/wd-replacement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          sweeperId: activeSweeper.id,
+          tierKey,
+          newGolfer,
+        }),
+      });
+      if (!res.ok) throw new Error("Replacement failed");
+      setFeedback({ type: "success", text: `Updated ${tierKey.toUpperCase()} to ${newGolfer}!` });
+      await loadData();
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const myWdAlerts = useMemo(() => {
+    if (!activeSweeper) return [];
+    return wdInfo.affected.filter((a) => a.sweeperId === activeSweeper.id);
+  }, [wdInfo, activeSweeper]);
+
   const copyMyTeam = () => {
     if (!activeSweeper) return;
     const tiers = [activeSweeper.tier1, activeSweeper.tier2, activeSweeper.tier3, activeSweeper.tier4].filter(Boolean);
@@ -205,25 +239,13 @@ function JoinPortalContent() {
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Leaderboard
           </Link>
-          <h1 className="text-3xl md:text-4xl font-black uppercase tracking-wider text-[var(--primary)] flex items-center gap-3">
-            <Sparkles className="w-7 h-7" /> Player Sweep Hub
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-wider text-[var(--primary)] flex items-center gap-3">
+            <Sparkles className="w-6 h-6 sm:w-7 sm:h-7" /> Player Sweep Hub
           </h1>
           <p className="text-sm opacity-70 mt-1">
-            Register for {TOURNAMENT_LABELS[theme] || theme}, pay your $30 entry via Stripe, or track your live squad.
+            {TOURNAMENT_LABELS[theme] || theme} — Register, pay your entry via Stripe, or track your live squad.
           </p>
         </div>
-
-        <select
-          className="bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm outline-none cursor-pointer"
-          value={theme}
-          onChange={(e: any) => setTheme(e.target.value)}
-        >
-          <option value="ausopen">Australian Open</option>
-          <option value="open">The Open</option>
-          <option value="usopen">US Open</option>
-          <option value="pga">PGA Championship</option>
-          <option value="masters">The Masters</option>
-        </select>
       </div>
 
       {paidParam === "success" && (
@@ -393,6 +415,47 @@ function JoinPortalContent() {
                   })}
                 </div>
               </div>
+
+              {myWdAlerts.length > 0 && myWdAlerts.map((wd) => (
+                <div key={wd.tierKey} className="bg-red-500/15 border border-red-400/50 rounded-xl p-4 space-y-3">
+                  <div className="text-xs font-bold text-red-300 uppercase tracking-wider">
+                    ⚠️ Golfer Pulled Out ({wd.tierKey.toUpperCase()}): {wd.withdrawnGolfer}
+                  </div>
+                  <p className="text-xs opacity-80">
+                    Pick one of the top 3 available replacements (or choose from the full list). If undecided 1hr before tee-off, the best-odds player is auto-assigned.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {wd.top3Backups.map((b: string) => (
+                      <button
+                        key={b}
+                        onClick={() => handleReplaceWD(wd.tierKey, b)}
+                        className="px-3 py-2 rounded-lg bg-black/40 border border-[var(--primary)]/50 hover:bg-[var(--primary)] hover:text-black font-bold text-xs transition-colors"
+                      >
+                        Pick {b}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <select
+                      value={customBackup}
+                      onChange={(e) => setCustomBackup(e.target.value)}
+                      className="flex-1 bg-black/40 border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="">-- Or pick any available golfer --</option>
+                      {wdInfo.availableBackups.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => customBackup && handleReplaceWD(wd.tierKey, customBackup)}
+                      disabled={!customBackup}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-black font-bold text-xs disabled:opacity-40"
+                    >
+                      Confirm
+                    </button>
+                  </div>
+                </div>
+              ))}
 
               {!activeSweeper.paid && (
                 <div className="bg-black/25 border border-[var(--border)] rounded-xl p-3 space-y-2">

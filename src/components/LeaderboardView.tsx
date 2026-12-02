@@ -410,12 +410,12 @@ export function LeaderboardView() {
       </div>
 
       {viewMode === "Individual" ? (
-        <div className="w-full overflow-x-auto overscroll-x-contain rounded-xl border border-[var(--border)] glass-panel">
-          <table className="w-full text-left border-collapse min-w-max text-sm md:text-base">
+        <div className="w-full overflow-x-hidden rounded-xl border border-[var(--border)] glass-panel">
+          <table className="w-full text-left border-collapse table-auto text-xs sm:text-sm md:text-base">
             <thead>
-              <tr className="bg-black/20 text-xs uppercase tracking-wider cursor-pointer">
-                <th className="p-3 md:p-4 w-16 md:w-20 text-center hover:bg-white/5" onClick={() => handleSort("position")}>Pos <SortIcon colKey="position" /></th>
-                <th className="p-3 md:p-4 hover:bg-white/5" onClick={() => handleSort("name")}>Golfer <SortIcon colKey="name" /></th>
+              <tr className="bg-black/20 text-[10px] sm:text-xs uppercase tracking-wider cursor-pointer">
+                <th className="p-2 sm:p-3 md:p-4 w-11 sm:w-16 text-center hover:bg-white/5" onClick={() => handleSort("position")}>Pos <SortIcon colKey="position" /></th>
+                <th className="p-2 sm:p-3 md:p-4 hover:bg-white/5" onClick={() => handleSort("name")}>Golfer <SortIcon colKey="name" /></th>
                 <th className="p-3 md:p-4 hidden md:table-cell hover:bg-white/5" onClick={() => handleSort("owner")}>Owner <SortIcon colKey="owner" /></th>
                 <th className="p-3 md:p-4 text-center hidden md:table-cell hover:bg-white/5" onClick={() => handleSort("r1")}>R1 <SortIcon colKey="r1" /></th>
                 <th className="p-3 md:p-4 text-center hidden md:table-cell hover:bg-white/5" onClick={() => handleSort("r2")}>R2 <SortIcon colKey="r2" /></th>
@@ -444,14 +444,14 @@ export function LeaderboardView() {
                         {(g.movement || 0) === 0 && <span className="text-gray-500 text-[10px] font-mono leading-none">-</span>}
                       </div>
                     </td>
-                    <td className="p-3 md:p-4">
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2.5">
+                    <td className="p-2 sm:p-3 md:p-4 min-w-0">
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
                           {g.headshot && (
-                            <img src={g.headshot} alt={g.name} className="w-7 h-7 md:w-8 md:h-8 rounded-full object-cover bg-black/30 border border-[var(--border)] shrink-0" onError={(e) => e.currentTarget.style.display = 'none'} />
+                            <img src={g.headshot} alt={g.name} className="w-6 h-6 sm:w-8 sm:h-8 rounded-full object-cover bg-black/30 border border-[var(--border)] shrink-0" onError={(e) => e.currentTarget.style.display = 'none'} />
                           )}
-                          <img src={g.flag} alt="flag" className="w-5 h-3 md:w-6 md:h-4 object-cover border border-black/20 shrink-0" onError={(e) => e.currentTarget.style.display = 'none'} />
-                          <span className="font-semibold">{safeRender(g.name)}</span>
+                          <img src={g.flag} alt="flag" className="w-4 h-3 sm:w-6 sm:h-4 object-cover border border-black/20 shrink-0" onError={(e) => e.currentTarget.style.display = 'none'} />
+                          <span className="font-semibold truncate max-w-[130px] sm:max-w-none">{safeRender(g.name)}</span>
                           {g.tier && <span className="text-[9px] md:text-[10px] bg-[var(--primary)] text-[var(--primary-foreground)] px-1.5 rounded font-bold">{g.tier}</span>}
                           {g.isActive && (
                             <span className="relative flex w-1.5 h-1.5 md:w-2 md:h-2 ml-1" title="Currently Playing">

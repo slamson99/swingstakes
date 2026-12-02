@@ -6,65 +6,76 @@ import { Settings, BarChart2, Award, DollarSign, MessageCircle } from "lucide-re
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 
+const ACTIVE_EVENT_LABELS: Record<string, string> = {
+  ausopen: "🇦🇺 Australian Open 2026",
+  open: "🇬🇧 The Open 2026",
+  usopen: "🇺🇸 US Open 2026",
+  pga: "🏆 PGA Championship 2026",
+  masters: "🌺 The Masters 2026",
+};
+
 export function StandardLayout({ children, currentTab, setCurrentTab }: { children: React.ReactNode, currentTab: string, setCurrentTab: (t: string) => void }) {
-  const { theme, setTheme } = useTheme();
+  const { theme } = useTheme();
 
   return (
-    <div className="min-h-screen relative overflow-hidden flex flex-col">
+    <div className="min-h-screen relative overflow-x-hidden flex flex-col w-full max-w-full">
       {/* Dynamic Background Elements */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 flex items-center justify-center opacity-10">
         <div className="w-[80vw] h-[80vw] bg-[var(--primary)] rounded-full blur-[120px] mix-blend-screen" />
       </div>
 
-      <nav className="relative z-10 glass-panel border-b px-4 md:px-6 py-3 md:py-4 flex flex-wrap items-center justify-between gap-3 sticky top-0">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl md:text-2xl font-black tracking-tight uppercase" style={{ color: "var(--primary)" }}>
-            Swingstakes
-          </h1>
-          <select 
-            className="bg-transparent border border-[var(--border)] rounded px-2.5 py-1 text-xs md:text-sm outline-none cursor-pointer focus:ring-2 focus:ring-[var(--primary)]"
-            value={theme}
-            onChange={(e: any) => setTheme(e.target.value)}
-          >
-            <option value="ausopen">Australian Open</option>
-            <option value="open">The Open</option>
-            <option value="usopen">US Open</option>
-            <option value="pga">PGA Championship</option>
-            <option value="masters">The Masters</option>
-          </select>
+      <nav className="relative z-10 glass-panel border-b px-3 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 sticky top-0 w-full">
+        <div className="flex items-center justify-between gap-2 w-full md:w-auto">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1 className="text-lg sm:text-2xl font-black tracking-tight uppercase shrink-0" style={{ color: "var(--primary)" }}>
+              Swingstakes
+            </h1>
+            <span className="px-2.5 py-1 rounded-full bg-black/30 border border-[var(--border)] text-[11px] sm:text-xs font-bold truncate">
+              {ACTIVE_EVENT_LABELS[theme] || "Australian Open 2026"}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 md:hidden shrink-0">
+            <Link href="/join" className="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">
+              Join / Pay
+            </Link>
+            <Link href="/admin" className="p-1.5 rounded-lg bg-black/30 border border-[var(--border)] opacity-75">
+              <Settings className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
         
-        <div className="flex items-center gap-4 md:gap-6 text-xs md:text-sm font-medium flex-wrap">
+        <div className="flex items-center justify-between md:justify-end gap-2 sm:gap-5 text-xs sm:text-sm font-medium w-full md:w-auto overflow-x-auto no-scrollbar">
           <button 
             onClick={() => setCurrentTab("leaderboard")}
-            className={`flex items-center gap-1.5 transition-all ${currentTab === "leaderboard" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+            className={`flex items-center gap-1.5 px-2 py-1 rounded-lg whitespace-nowrap transition-all ${currentTab === "leaderboard" ? "text-[var(--primary)] bg-[var(--primary)]/10" : "opacity-65 hover:opacity-100"}`}
           >
-            <BarChart2 className="w-4 h-4" /> Leaderboard
+            <BarChart2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Leaderboard
           </button>
           <button 
             onClick={() => setCurrentTab("payouts")}
-            className={`flex items-center gap-1.5 transition-all ${currentTab === "payouts" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+            className={`flex items-center gap-1.5 px-2 py-1 rounded-lg whitespace-nowrap transition-all ${currentTab === "payouts" ? "text-[var(--primary)] bg-[var(--primary)]/10" : "opacity-65 hover:opacity-100"}`}
           >
-            <DollarSign className="w-4 h-4" /> Payouts
+            <DollarSign className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Payouts
           </button>
           <button 
             onClick={() => setCurrentTab("banter")}
-            className={`flex items-center gap-1.5 transition-all ${currentTab === "banter" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+            className={`flex items-center gap-1.5 px-2 py-1 rounded-lg whitespace-nowrap transition-all ${currentTab === "banter" ? "text-[var(--primary)] bg-[var(--primary)]/10" : "opacity-65 hover:opacity-100"}`}
           >
-            <MessageCircle className="w-4 h-4" /> Clubhouse
+            <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Clubhouse
           </button>
           <button 
             onClick={() => setCurrentTab("halloffame")}
-            className={`flex items-center gap-1.5 transition-all ${currentTab === "halloffame" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+            className={`flex items-center gap-1.5 px-2 py-1 rounded-lg whitespace-nowrap transition-all ${currentTab === "halloffame" ? "text-[var(--primary)] bg-[var(--primary)]/10" : "opacity-65 hover:opacity-100"}`}
           >
-            <Award className="w-4 h-4" /> Hall of Fame
+            <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Hall of Fame
           </button>
 
-          <Link href="/join" className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 transition-opacity">
+          <Link href="/join" className="hidden md:inline-flex px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 transition-opacity whitespace-nowrap">
             Join / Pay
           </Link>
           
-          <Link href="/admin" className="flex items-center gap-1.5 opacity-60 hover:opacity-100 transition-all">
+          <Link href="/admin" className="hidden md:flex items-center gap-1.5 opacity-60 hover:opacity-100 transition-all whitespace-nowrap">
             <Settings className="w-4 h-4" /> Admin
           </Link>
         </div>
