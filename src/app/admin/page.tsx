@@ -25,12 +25,15 @@ import {
 import Link from "next/link";
 import { forceRefresh } from "@/app/actions/revalidate";
 import { motion } from "framer-motion";
+import { generateNabAbaFile } from "@/lib/nab-aba";
 
 interface Sweeper {
   id: string;
   name: string;
   mobile: string;
   email: string;
+  bsb?: string;
+  accountNumber?: string;
   tier1: string;
   tier2: string;
   tier3: string;
@@ -82,6 +85,8 @@ export default function AdminPage() {
   // Edit user state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<Sweeper>>({});
+  const [nabBsb, setNabBsb] = useState("083004");
+  const [nabAccount, setNabAccount] = useState("000000000");
 
   // WhatsApp generator state
   const [waTemplate, setWaTemplate] = useState<WhatsAppTemplate>("live");
@@ -805,6 +810,121 @@ export default function AdminPage() {
               })}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* Winners Settlement & NAB Multi-Payment (ABA/IBF) */}
+      <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
+          <div>
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              🏦 NAB Multi-Payment (ABA / IBF Export)
+            </h2>
+            <p className="text-xs opacity-60">
+              Request winners&apos; BSB & Account # via WhatsApp, then download a ready-to-import NAB IBF/ABA batch file.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <input
+              type="text"
+              value={nabBsb}
+              onChange={(e) => setNabBsb(e.target.value)}
+              placeholder="Your NAB BSB"
+              className="w-24 bg-black/30 border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs"
+              title="Your NAB Trace BSB"
+            />
+            <input
+              type="text"
+              value={nabAccount}
+              onChange={(e) => setNabAccount(e.target.value)}
+              placeholder="Your NAB Acct"
+              className="w-28 bg-black/30 border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs"
+              title="Your NAB Trace Account #"
+            />
+            <button
+              onClick={() => {
+                const payable = sweepers.filter((s) => (s.bsb || "").trim() && (s.accountNumber || "").trim());
+                if (payable.length === 0) {
+                  alert("No sweepers have BSB & Account # entered yet. Request details via WhatsApp or edit a winner below.");
+                  return;
+                }
+                const abaContent = generateNabAbaFile({
+                  remitterName: "SWINGSTAKES",
+                  userBsb: nabBsb,
+                  userAccount: nabAccount,
+                  payments: payable.slice(0, 3).map((s, idx) => ({
+                    bsb: s.bsb!,
+                    accountNumber: s.accountNumber!,
+                    accountName: s.name,
+                    amountCents: idx === 0 ? 35000 : idx === 1 ? 10000 : 15000,
+                    reference: `SWINGSTAKES ${theme.toUpperCase()}`,
+                  })),
+                });
+                const blob = new Blob([abaContent], { type: "text/plain;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `swingstakes_nab_${theme}.aba`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-xs hover:opacity-90"
+            >
+              Download NAB .ABA / IBF
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {sweepers.slice(0, 3).map((s, idx) => {
+            const prizeLabels = ["Indi 1st ($350)", "Runner-Up ($100)", "Team 1st ($150)"];
+            const prizeAmts = [350, 100, 150];
+            const cleanPhone = (s.mobile || "").replace(/[^0-9+]/g, "");
+            const intlPhone = cleanPhone.startsWith("0") ? "61" + cleanPhone.slice(1) : cleanPhone.replace("+", "");
+            const waBankReq = `🏆 Congrats ${s.name}! You're in line for *${prizeLabels[idx]}* in ${tournamentName}!\n\nPlease reply with your *BSB & Account Number* (or PayID) so I can load your payout into NAB Multi-Payment.`;
+            return (
+              <div key={s.id} className="bg-black/25 border border-[var(--border)] rounded-xl p-3.5 space-y-2 text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-[var(--primary)]">{prizeLabels[idx]}</span>
+                  <span className="font-bold">{s.name}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    placeholder="BSB (e.g. 083-004)"
+                    defaultValue={s.bsb || ""}
+                    onBlur={async (e) => {
+                      await fetch("/api/sweepers", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ tournamentSlug: theme, sweeperId: s.id, bsb: e.target.value }),
+                      });
+                    }}
+                    className="bg-black/40 border border-[var(--border)] rounded px-2 py-1 text-[11px]"
+                  />
+                  <input
+                    placeholder="Account #"
+                    defaultValue={s.accountNumber || ""}
+                    onBlur={async (e) => {
+                      await fetch("/api/sweepers", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ tournamentSlug: theme, sweeperId: s.id, accountNumber: e.target.value }),
+                      });
+                    }}
+                    className="bg-black/40 border border-[var(--border)] rounded px-2 py-1 text-[11px]"
+                  />
+                </div>
+                <a
+                  href={`https://wa.me/${intlPhone}?text=${encodeURIComponent(waBankReq)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-green-400 hover:underline font-bold"
+                >
+                  <ExternalLink className="w-3 h-3" /> Request Bank Details (${prizeAmts[idx]})
+                </a>
+              </div>
+            );
+          })}
         </div>
       </section>
 

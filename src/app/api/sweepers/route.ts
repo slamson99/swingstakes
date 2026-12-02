@@ -62,7 +62,7 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
-    const { tournamentSlug, sweeperId, name, mobile, email, tier1, tier2, tier3, tier4, paid } = body;
+    const { tournamentSlug, sweeperId, name, mobile, email, bsb, accountNumber, tier1, tier2, tier3, tier4, paid } = body;
 
     if (!tournamentSlug || !sweeperId) {
       return NextResponse.json({ error: 'Missing tournamentSlug or sweeperId' }, { status: 400 });
@@ -74,6 +74,8 @@ export async function PATCH(request: Request) {
       name,
       mobile,
       email,
+      bsb,
+      accountNumber,
       tier1,
       tier2,
       tier3,

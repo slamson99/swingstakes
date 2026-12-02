@@ -9,6 +9,8 @@ export interface SweeperEntry {
   name: string;
   mobile: string;
   email: string;
+  bsb?: string;
+  accountNumber?: string;
   tier1: string;
   tier2: string;
   tier3: string;
@@ -135,6 +137,9 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_lat DOUBLE PRECISION NOT NULL DEFAULT -37.959;
     ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_lon DOUBLE PRECISION NOT NULL DEFAULT 145.095;
     ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS draft_videos JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+    ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS bsb TEXT NOT NULL DEFAULT '';
+    ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS account_number TEXT NOT NULL DEFAULT '';
 
     CREATE TABLE IF NOT EXISTS banter_messages (
       id SERIAL PRIMARY KEY,
@@ -281,6 +286,8 @@ export async function getSweepersByTournament(slug: string): Promise<{ sweepers:
       name: r.sweeper_name,
       mobile: r.resolved_mobile || '',
       email: r.resolved_email || '',
+      bsb: r.bsb || '',
+      accountNumber: r.account_number || '',
       tier1: r.tier1 || '',
       tier2: r.tier2 || '',
       tier3: r.tier3 || '',
@@ -406,6 +413,8 @@ export async function updateSweeperEntry(params: {
   name?: string;
   mobile?: string;
   email?: string;
+  bsb?: string;
+  accountNumber?: string;
   tier1?: string;
   tier2?: string;
   tier3?: string;
@@ -431,6 +440,8 @@ export async function updateSweeperEntry(params: {
   const nextName = params.name !== undefined ? params.name.trim() : cur.sweeper_name;
   const nextMobile = params.mobile !== undefined ? params.mobile.trim() : cur.mobile;
   const nextEmail = params.email !== undefined ? params.email.trim() : cur.email;
+  const nextBsb = params.bsb !== undefined ? params.bsb.trim() : (cur.bsb || '');
+  const nextAcct = params.accountNumber !== undefined ? params.accountNumber.trim() : (cur.account_number || '');
   const nextPaid = params.paid !== undefined ? params.paid : cur.paid;
 
   await db.query(
@@ -438,17 +449,21 @@ export async function updateSweeperEntry(params: {
      SET sweeper_name = $1,
          mobile = $2,
          email = $3,
-         tier1 = $4,
-         tier2 = $5,
-         tier3 = $6,
-         tier4 = $7,
-         paid = $8,
-         paid_at = CASE WHEN $8 = TRUE AND paid = FALSE THEN NOW() WHEN $8 = FALSE THEN NULL ELSE paid_at END
-     WHERE id = $9`,
+         bsb = $4,
+         account_number = $5,
+         tier1 = $6,
+         tier2 = $7,
+         tier3 = $8,
+         tier4 = $9,
+         paid = $10,
+         paid_at = CASE WHEN $10 = TRUE AND paid = FALSE THEN NOW() WHEN $10 = FALSE THEN NULL ELSE paid_at END
+     WHERE id = $11`,
     [
       nextName,
       nextMobile,
       nextEmail,
+      nextBsb,
+      nextAcct,
       params.tier1 !== undefined ? params.tier1.trim() : cur.tier1,
       params.tier2 !== undefined ? params.tier2.trim() : cur.tier2,
       params.tier3 !== undefined ? params.tier3.trim() : cur.tier3,

@@ -213,8 +213,8 @@ export function getPlayerProfile(name: string): PlayerProfile {
 
   const h = hashName(clean);
   return {
-    proWins: WIN_ROASTS[h % WIN_ROASTS.length],
-    bigFinishes: FINISH_ROASTS[(h >> 3) % FINISH_ROASTS.length],
-    funFact: ROAST_TEMPLATES[(h >> 5) % ROAST_TEMPLATES.length](displayName),
+    proWins: WIN_ROASTS[(h >>> 0) % WIN_ROASTS.length],
+    bigFinishes: FINISH_ROASTS[(h >>> 3) % FINISH_ROASTS.length],
+    funFact: ROAST_TEMPLATES[(h >>> 5) % ROAST_TEMPLATES.length](displayName),
   };
 }
