@@ -12,10 +12,22 @@ function getStripe(): Stripe {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { tournamentSlug, sweeperNo, sweeperName, email } = body;
+    const { tournamentSlug, sweeperNo, sweeperName, sweeperNos, sweeperNames, email } = body;
 
-    if (!tournamentSlug || !sweeperNo || !sweeperName) {
-      return NextResponse.json({ error: 'Missing sweeper details for checkout.' }, { status: 400 });
+    const nos: string[] = Array.isArray(sweeperNos) && sweeperNos.length > 0
+      ? sweeperNos.map(String)
+      : sweeperNo
+        ? [String(sweeperNo)]
+        : [];
+
+    const names: string[] = Array.isArray(sweeperNames) && sweeperNames.length > 0
+      ? sweeperNames.map(String)
+      : sweeperName
+        ? [String(sweeperName)]
+        : nos.map(n => `Sweeper #${n}`);
+
+    if (!tournamentSlug || nos.length === 0) {
+      return NextResponse.json({ error: 'Select at least one sweeper for checkout.' }, { status: 400 });
     }
 
     const stripe = getStripe();
@@ -28,7 +40,10 @@ export async function POST(request: Request) {
       pga: 'PGA Championship 2026',
       usopen: 'US Open 2026',
       open: 'The Open 2026',
+      ausopen: 'Australian Open 2026',
     };
+
+    const labelNames = names.join(', ');
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
@@ -40,18 +55,19 @@ export async function POST(request: Request) {
             unit_amount: amountCents,
             product_data: {
               name: `Swingstakes Entry — ${tournamentTitles[tournamentSlug] || tournamentSlug}`,
-              description: `Sweeper #${sweeperNo}: ${sweeperName}`,
+              description: `Entries (${nos.length}): ${labelNames}`,
             },
           },
-          quantity: 1,
+          quantity: nos.length,
         },
       ],
       metadata: {
         tournamentSlug: String(tournamentSlug),
-        sweeperNo: String(sweeperNo),
-        sweeperName: String(sweeperName),
+        sweeperNos: JSON.stringify(nos),
+        sweeperNo: nos[0],
+        sweeperName: labelNames,
       },
-      success_url: `${origin}/join?paid=success&sweeper=${encodeURIComponent(sweeperName)}&tournament=${encodeURIComponent(tournamentSlug)}`,
+      success_url: `${origin}/join?paid=success&sweeper=${encodeURIComponent(labelNames)}&tournament=${encodeURIComponent(tournamentSlug)}`,
       cancel_url: `${origin}/join?paid=cancelled&tournament=${encodeURIComponent(tournamentSlug)}`,
     });
 

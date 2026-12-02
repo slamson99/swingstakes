@@ -107,7 +107,7 @@ export default function AdminPage() {
     try {
       const [sRes, gRes] = await Promise.all([
         fetch(`/api/sweepers?tournament=${theme}`),
-        fetch("/api/golf-data"),
+        fetch(`/api/golf-data?tournament=${theme}`),
       ]);
       const sData = await sRes.json();
       const gData = await gRes.json();
@@ -490,11 +490,18 @@ export default function AdminPage() {
             value={theme}
             onChange={(e: any) => setTheme(e.target.value)}
           >
-            <option value="masters">The Masters</option>
-            <option value="pga">PGA Championship</option>
-            <option value="usopen">US Open</option>
+            <option value="ausopen">Australian Open</option>
             <option value="open">The Open</option>
+            <option value="usopen">US Open</option>
+            <option value="pga">PGA Championship</option>
+            <option value="masters">The Masters</option>
           </select>
+          <Link
+            href="/admin/draft-studio"
+            className="px-4 py-2 bg-[var(--primary)] text-[var(--primary-foreground)] rounded-lg hover:opacity-90 transition-opacity flex gap-2 items-center text-sm font-bold"
+          >
+            <Shuffle className="w-4 h-4" /> Streamer Draft Studio
+          </Link>
           <Link
             href="/"
             className="px-4 py-2 bg-black/20 border border-[var(--border)] rounded-lg hover:bg-white/5 transition-colors flex gap-2 items-center text-sm font-semibold"

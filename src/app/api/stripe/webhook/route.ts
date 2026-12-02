@@ -27,16 +27,26 @@ export async function POST(request: Request) {
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object as Stripe.Checkout.Session;
-    const { tournamentSlug, sweeperNo } = session.metadata || {};
+    const { tournamentSlug, sweeperNo, sweeperNos } = session.metadata || {};
 
-    if (tournamentSlug && sweeperNo) {
+    let parsedNos: string[] = [];
+    if (sweeperNos) {
+      try {
+        parsedNos = JSON.parse(sweeperNos);
+      } catch {
+        parsedNos = [];
+      }
+    }
+
+    if (tournamentSlug && (parsedNos.length > 0 || sweeperNo)) {
       await markPaidByStripe({
         tournamentSlug,
         sweeperNo,
+        sweeperNos: parsedNos,
         sessionId: session.id,
         paymentIntent: typeof session.payment_intent === 'string' ? session.payment_intent : undefined,
       });
-      console.log(`[Stripe Webhook] Marked Sweeper #${sweeperNo} (${tournamentSlug}) as PAID.`);
+      console.log(`[Stripe Webhook] Marked sweepers ${parsedNos.join(',') || sweeperNo} (${tournamentSlug}) as PAID.`);
     }
   }
 

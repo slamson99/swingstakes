@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, ChevronUp, ChevronDown, User, Users, Download } from "lucide-react";
+import { Search, ChevronUp, ChevronDown, User, Users, Download, Trophy, Flame, Scissors } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { formatAESTShort } from "@/lib/time";
 
@@ -62,7 +62,7 @@ export function LeaderboardView() {
     async function fetchData() {
       try {
         const [espnRes, sweepersRes] = await Promise.all([
-          fetch("/api/golf-data"),
+          fetch(`/api/golf-data?tournament=${theme}`),
           fetch(`/api/sweepers?tournament=${theme}`)
         ]);
         
@@ -289,12 +289,74 @@ export function LeaderboardView() {
     URL.revokeObjectURL(encodedUri);
   };
 
+  const raceToPot = useMemo(() => {
+    const owned = processedGolfers.filter(g => g.owner !== "Unowned" && !g.isCut).sort((a, b) => a.finalScoreVal - b.finalScoreVal);
+    const indi1 = owned[0];
+    const indi2 = owned.find(g => g.finalScoreVal > (indi1?.finalScoreVal ?? 999)) || owned[1];
+
+    const teams = sweepers
+      .filter(s => s.tier1 || s.tier2 || s.tier3 || s.tier4)
+      .map(s => {
+        const picks = [s.tier1, s.tier2, s.tier3, s.tier4].filter(Boolean);
+        let sum = 0;
+        for (const p of picks) {
+          const g = golfers.find(x => x.name.trim().toLowerCase() === p.trim().toLowerCase());
+          if (g) {
+            const v = calculateScoreValue(g.score);
+            sum += g.isCut ? v * 2 : v;
+          }
+        }
+        return { name: s.name, sum };
+      })
+      .sort((a, b) => a.sum - b.sum);
+
+    const bestTeam = teams[0];
+    const leadScore = processedGolfers[0]?.finalScoreVal ?? 0;
+    return { indi1, indi2, bestTeam, leadScore };
+  }, [processedGolfers, sweepers, golfers]);
+
   if (loading) {
      return <div className="p-12 text-center animate-pulse text-xl">Loading Live Leaderboard...</div>;
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Race to the Pot Broadcast Ticker */}
+      {(raceToPot.indi1 || raceToPot.bestTeam) && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="glass-panel p-4 rounded-xl border border-yellow-400/30 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-widest text-yellow-400 font-bold flex items-center gap-1">
+                <Trophy className="w-3 h-3" /> Indi Leader ($350)
+              </p>
+              <p className="font-bold truncate">{raceToPot.indi1 ? `${raceToPot.indi1.owner} (${raceToPot.indi1.name})` : "TBD"}</p>
+            </div>
+            <span className="text-xl font-black text-yellow-400 ml-2">{raceToPot.indi1?.finalScoreDisplay || "-"}</span>
+          </div>
+
+          <div className="glass-panel p-4 rounded-xl border border-gray-300/20 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-widest opacity-60 font-bold flex items-center gap-1">
+                <Flame className="w-3 h-3 text-orange-400" /> Runner-Up ($100)
+              </p>
+              <p className="font-bold truncate">{raceToPot.indi2 ? `${raceToPot.indi2.owner} (${raceToPot.indi2.name})` : "TBD"}</p>
+            </div>
+            <span className="text-xl font-black opacity-90 ml-2">{raceToPot.indi2?.finalScoreDisplay || "-"}</span>
+          </div>
+
+          <div className="glass-panel p-4 rounded-xl border border-blue-400/30 flex items-center justify-between">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-widest text-blue-400 font-bold flex items-center gap-1">
+                <Users className="w-3 h-3" /> Team Leader ($150)
+              </p>
+              <p className="font-bold truncate">{raceToPot.bestTeam ? raceToPot.bestTeam.name : "Draft Pending"}</p>
+            </div>
+            <span className="text-xl font-black text-blue-400 ml-2">
+              {raceToPot.bestTeam ? (raceToPot.bestTeam.sum > 0 ? `+${raceToPot.bestTeam.sum}` : raceToPot.bestTeam.sum === 0 ? "E" : raceToPot.bestTeam.sum) : "-"}
+            </span>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 mb-6">
         <div>
           <h2 className="text-3xl font-black uppercase tracking-wider mb-2">{isFinal ? "Final Results" : "Live Leaderboard"}</h2>
@@ -383,8 +445,11 @@ export function LeaderboardView() {
                     </td>
                     <td className="p-3 md:p-4">
                       <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <img src={g.flag} alt="flag" className="w-5 h-3 md:w-6 md:h-4 object-cover border border-black/20" onError={(e) => e.currentTarget.style.display = 'none'} />
+                        <div className="flex items-center gap-2.5">
+                          {g.headshot && (
+                            <img src={g.headshot} alt={g.name} className="w-7 h-7 md:w-8 md:h-8 rounded-full object-cover bg-black/30 border border-[var(--border)] shrink-0" onError={(e) => e.currentTarget.style.display = 'none'} />
+                          )}
+                          <img src={g.flag} alt="flag" className="w-5 h-3 md:w-6 md:h-4 object-cover border border-black/20 shrink-0" onError={(e) => e.currentTarget.style.display = 'none'} />
                           <span className="font-semibold">{safeRender(g.name)}</span>
                           {g.tier && <span className="text-[9px] md:text-[10px] bg-[var(--primary)] text-[var(--primary-foreground)] px-1.5 rounded font-bold">{g.tier}</span>}
                           {g.isActive && (
@@ -421,7 +486,7 @@ export function LeaderboardView() {
                   </motion.tr>
 
                   <AnimatePresence>
-                    {expandedRow === g.id && g.linescores && g.linescores.length > 0 && (
+                    {expandedRow === g.id && (
                       <tr className="bg-black/30 border-b border-[var(--border)] overflow-hidden">
                         <td colSpan={10} className="p-0">
                           <motion.div 
@@ -429,27 +494,51 @@ export function LeaderboardView() {
                             animate={{ height: "auto", opacity: 1 }} 
                             exit={{ height: 0, opacity: 0 }}
                             transition={{ duration: 0.3 }}
-                            className="p-4 md:p-6"
+                            className="p-4 md:p-6 space-y-4"
                           >
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm w-full">
-                              {g.linescores.map((ls, idx) => (
-                                <div key={idx} className="bg-black/40 rounded-lg p-3 border border-white/5 shadow-inner">
-                                  <div className="text-xs uppercase tracking-wider opacity-60 mb-2 font-bold border-b border-white/10 pb-1">Round {ls.period}</div>
-                                  <div className="flex justify-between items-center mb-1 text-gray-300">
-                                    <span className="opacity-70">Front 9:</span>
-                                    <span className="font-mono bg-black/30 px-2 rounded">{ls.outScore || "-"}</span>
-                                  </div>
-                                  <div className="flex justify-between items-center mb-2 text-gray-300">
-                                    <span className="opacity-70">Back 9:</span>
-                                    <span className="font-mono bg-black/30 px-2 rounded">{ls.inScore || "-"}</span>
-                                  </div>
-                                  <div className="flex justify-between items-center pt-2 border-t border-white/10 mt-2">
-                                    <span className="font-bold opacity-90 uppercase text-[10px] tracking-wider">Total</span>
-                                    <span className="font-black text-[var(--primary)] text-right">{ls.value || "-"}</span>
-                                  </div>
+                            {/* Live Player Insight Banner */}
+                            <div className="flex flex-wrap items-center justify-between gap-3 bg-black/40 border border-[var(--border)] rounded-xl p-3 text-xs">
+                              <div className="flex items-center gap-3">
+                                {g.headshot && <img src={g.headshot} alt={g.name} className="w-10 h-10 rounded-full object-cover border border-[var(--primary)]/50" />}
+                                <div>
+                                  <p className="font-bold text-sm">{g.name} <span className="opacity-50 font-normal">• {g.owner}</span></p>
+                                  <p className="opacity-70">
+                                    {g.isCut ? "Missed Cut (2x Team Penalty Active)" : g.finalScoreVal === raceToPot.leadScore ? "🔥 Tournament Leader" : `${Math.abs(g.finalScoreVal - raceToPot.leadScore)} strokes off the lead`}
+                                  </p>
                                 </div>
-                              ))}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {g.isCut ? (
+                                  <span className="px-2.5 py-1 rounded-full bg-red-500/20 text-red-300 font-bold flex items-center gap-1"><Scissors className="w-3 h-3" /> Cut Penalty</span>
+                                ) : (
+                                  <span className="px-2.5 py-1 rounded-full bg-green-500/15 text-green-300 font-bold">In Contention</span>
+                                )}
+                              </div>
                             </div>
+
+                            {g.linescores && g.linescores.length > 0 ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm w-full">
+                                {g.linescores.map((ls, idx) => (
+                                  <div key={idx} className="bg-black/40 rounded-lg p-3 border border-white/5 shadow-inner">
+                                    <div className="text-xs uppercase tracking-wider opacity-60 mb-2 font-bold border-b border-white/10 pb-1">Round {ls.period}</div>
+                                    <div className="flex justify-between items-center mb-1 text-gray-300">
+                                      <span className="opacity-70">Front 9:</span>
+                                      <span className="font-mono bg-black/30 px-2 rounded">{ls.outScore || "-"}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center mb-2 text-gray-300">
+                                      <span className="opacity-70">Back 9:</span>
+                                      <span className="font-mono bg-black/30 px-2 rounded">{ls.inScore || "-"}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center pt-2 border-t border-white/10 mt-2">
+                                      <span className="font-bold opacity-90 uppercase text-[10px] tracking-wider">Total</span>
+                                      <span className="font-black text-[var(--primary)] text-right">{ls.value || "-"}</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs opacity-60 italic">Tee-off pending — round-by-round linescores will appear once play begins.</p>
+                            )}
                           </motion.div>
                         </td>
                       </tr>

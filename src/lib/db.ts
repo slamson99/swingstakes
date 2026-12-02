@@ -34,13 +34,45 @@ export interface TournamentConfig {
   maxSweepers: number;
   hioCount: number;
   isActive: boolean;
+  espnLeague: string;
+  espnEventId: string;
+  courseName: string;
+  courseLocation: string;
+  courseType: string;
+  courseLat: number;
+  courseLon: number;
+}
+
+export interface BanterMessage {
+  id: number;
+  tournamentSlug: string;
+  authorName: string;
+  message: string;
+  reactions: Record<string, number>;
+  createdAt: string;
 }
 
 const TOURNAMENT_DEFAULTS: TournamentConfig[] = [
-  { slug: 'masters', name: 'Masters 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 1, isActive: false },
-  { slug: 'pga', name: 'PGA Championship 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: false },
-  { slug: 'usopen', name: 'US Open 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: false },
-  { slug: 'open', name: 'The Open 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: true },
+  {
+    slug: 'masters', name: 'Masters 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 1, isActive: false,
+    espnLeague: '', espnEventId: '', courseName: 'Augusta National', courseLocation: 'Augusta, GA', courseType: 'Parkland', courseLat: 33.5021, courseLon: -82.0226,
+  },
+  {
+    slug: 'pga', name: 'PGA Championship 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: false,
+    espnLeague: '', espnEventId: '', courseName: 'Aronimink Golf Club', courseLocation: 'Newtown Square, PA', courseType: 'Parkland', courseLat: 39.992, courseLon: -75.412,
+  },
+  {
+    slug: 'usopen', name: 'US Open 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: false,
+    espnLeague: '', espnEventId: '', courseName: 'Shinnecock Hills', courseLocation: 'Southampton, NY', courseType: 'Links', courseLat: 40.896, courseLon: -72.441,
+  },
+  {
+    slug: 'open', name: 'The Open 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: false,
+    espnLeague: '', espnEventId: '', courseName: 'Royal Birkdale', courseLocation: 'Southport, England', courseType: 'Coastal Links', courseLat: 53.621, courseLon: -3.033,
+  },
+  {
+    slug: 'ausopen', name: 'Australian Open 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: true,
+    espnLeague: 'eur', espnEventId: '401921632', courseName: 'Kingston Heath Golf Club', courseLocation: 'Melbourne, VIC', courseType: 'Melbourne Sandbelt', courseLat: -37.959, courseLon: 145.095,
+  },
 ];
 
 let pool: Pool | null = null;
@@ -85,7 +117,31 @@ export async function ensureSchemaAndSeed(): Promise<void> {
       entry_fee_cents INTEGER NOT NULL DEFAULT 3000,
       max_sweepers INTEGER NOT NULL DEFAULT 20,
       hio_count INTEGER NOT NULL DEFAULT 0,
-      is_active BOOLEAN NOT NULL DEFAULT FALSE
+      is_active BOOLEAN NOT NULL DEFAULT FALSE,
+      espn_league TEXT NOT NULL DEFAULT '',
+      espn_event_id TEXT NOT NULL DEFAULT '',
+      course_name TEXT NOT NULL DEFAULT '',
+      course_location TEXT NOT NULL DEFAULT '',
+      course_type TEXT NOT NULL DEFAULT '',
+      course_lat DOUBLE PRECISION NOT NULL DEFAULT -37.959,
+      course_lon DOUBLE PRECISION NOT NULL DEFAULT 145.095
+    );
+
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS espn_league TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS espn_event_id TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_name TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_location TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_type TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_lat DOUBLE PRECISION NOT NULL DEFAULT -37.959;
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_lon DOUBLE PRECISION NOT NULL DEFAULT 145.095;
+
+    CREATE TABLE IF NOT EXISTS banter_messages (
+      id SERIAL PRIMARY KEY,
+      tournament_slug TEXT NOT NULL REFERENCES tournaments(slug) ON DELETE CASCADE,
+      author_name TEXT NOT NULL,
+      message TEXT NOT NULL,
+      reactions JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS sweep_entries (
@@ -109,13 +165,20 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     );
   `);
 
-  // Seed tournaments if empty
+  // Seed tournaments if empty or backfill metadata
   for (const t of TOURNAMENT_DEFAULTS) {
     await db.query(
-      `INSERT INTO tournaments (slug, name, year, entry_fee_cents, max_sweepers, hio_count, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (slug) DO NOTHING`,
-      [t.slug, t.name, t.year, t.entryFeeCents, t.maxSweepers, t.hioCount, t.isActive]
+      `INSERT INTO tournaments (slug, name, year, entry_fee_cents, max_sweepers, hio_count, is_active, espn_league, espn_event_id, course_name, course_location, course_type, course_lat, course_lon)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       ON CONFLICT (slug) DO UPDATE SET
+         espn_league = COALESCE(NULLIF(tournaments.espn_league, ''), EXCLUDED.espn_league),
+         espn_event_id = COALESCE(NULLIF(tournaments.espn_event_id, ''), EXCLUDED.espn_event_id),
+         course_name = COALESCE(NULLIF(tournaments.course_name, ''), EXCLUDED.course_name),
+         course_location = COALESCE(NULLIF(tournaments.course_location, ''), EXCLUDED.course_location),
+         course_type = COALESCE(NULLIF(tournaments.course_type, ''), EXCLUDED.course_type),
+         course_lat = COALESCE(tournaments.course_lat, EXCLUDED.course_lat),
+         course_lon = COALESCE(tournaments.course_lon, EXCLUDED.course_lon)`,
+      [t.slug, t.name, t.year, t.entryFeeCents, t.maxSweepers, t.hioCount, t.isActive, t.espnLeague, t.espnEventId, t.courseName, t.courseLocation, t.courseType, t.courseLat, t.courseLon]
     );
   }
 
@@ -416,19 +479,115 @@ export async function deleteSweeperEntry(tournamentSlug: string, sweeperNo: stri
 
 export async function markPaidByStripe(params: {
   tournamentSlug: string;
-  sweeperNo: string;
+  sweeperNo?: string;
+  sweeperNos?: string[];
   sessionId: string;
   paymentIntent?: string;
 }): Promise<void> {
   if (!hasDatabaseUrl()) return;
   await ensureSchemaAndSeed();
   const db = getPool();
-  await db.query(
-    `UPDATE sweep_entries
-     SET paid = TRUE, paid_at = NOW(), stripe_session_id = $1, stripe_payment_intent = $2
-     WHERE tournament_slug = $3 AND sweeper_no = $4`,
-    [params.sessionId, params.paymentIntent || null, params.tournamentSlug, parseInt(params.sweeperNo, 10)]
+  const list = params.sweeperNos && params.sweeperNos.length > 0
+    ? params.sweeperNos
+    : params.sweeperNo
+      ? [params.sweeperNo]
+      : [];
+
+  for (const no of list) {
+    await db.query(
+      `UPDATE sweep_entries
+       SET paid = TRUE, paid_at = NOW(), stripe_session_id = $1, stripe_payment_intent = $2
+       WHERE tournament_slug = $3 AND sweeper_no = $4`,
+      [params.sessionId, params.paymentIntent || null, params.tournamentSlug, parseInt(no, 10)]
+    );
+  }
+}
+
+export async function getTournamentConfig(slug: string): Promise<TournamentConfig> {
+  const fallback = TOURNAMENT_DEFAULTS.find(t => t.slug === slug) || TOURNAMENT_DEFAULTS[TOURNAMENT_DEFAULTS.length - 1];
+  if (!hasDatabaseUrl()) return fallback;
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(`SELECT * FROM tournaments WHERE slug = $1 LIMIT 1`, [slug]);
+  if (res.rows.length === 0) return fallback;
+  const r = res.rows[0];
+  return {
+    slug: r.slug,
+    name: r.name,
+    year: r.year,
+    entryFeeCents: r.entry_fee_cents,
+    maxSweepers: r.max_sweepers,
+    hioCount: r.hio_count,
+    isActive: r.is_active,
+    espnLeague: r.espn_league || '',
+    espnEventId: r.espn_event_id || '',
+    courseName: r.course_name || fallback.courseName,
+    courseLocation: r.course_location || fallback.courseLocation,
+    courseType: r.course_type || fallback.courseType,
+    courseLat: r.course_lat ?? fallback.courseLat,
+    courseLon: r.course_lon ?? fallback.courseLon,
+  };
+}
+
+export async function getBanterMessages(tournamentSlug: string): Promise<BanterMessage[]> {
+  if (!hasDatabaseUrl()) return [];
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `SELECT id, tournament_slug, author_name, message, reactions, created_at
+     FROM banter_messages
+     WHERE tournament_slug = $1
+     ORDER BY created_at DESC
+     LIMIT 50`,
+    [tournamentSlug]
   );
+  return res.rows.map(r => ({
+    id: r.id,
+    tournamentSlug: r.tournament_slug,
+    authorName: r.author_name,
+    message: r.message,
+    reactions: r.reactions || {},
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+export async function postBanterMessage(tournamentSlug: string, authorName: string, message: string): Promise<BanterMessage> {
+  if (!hasDatabaseUrl()) throw new Error('Database not connected');
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `INSERT INTO banter_messages (tournament_slug, author_name, message)
+     VALUES ($1, $2, $3)
+     RETURNING id, tournament_slug, author_name, message, reactions, created_at`,
+    [tournamentSlug, authorName.trim(), message.trim()]
+  );
+  const r = res.rows[0];
+  return {
+    id: r.id,
+    tournamentSlug: r.tournament_slug,
+    authorName: r.author_name,
+    message: r.message,
+    reactions: r.reactions || {},
+    createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
+export async function reactBanterMessage(id: number, emoji: string): Promise<Record<string, number>> {
+  if (!hasDatabaseUrl()) throw new Error('Database not connected');
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `UPDATE banter_messages
+     SET reactions = jsonb_set(
+       COALESCE(reactions, '{}'::jsonb),
+       ARRAY[$2],
+       to_jsonb(COALESCE((reactions->>$2)::int, 0) + 1)
+     )
+     WHERE id = $1
+     RETURNING reactions`,
+    [id, emoji]
+  );
+  return res.rows[0]?.reactions || {};
 }
 
 export async function saveDraftAllocations(

@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 
-type MajorTheme = "masters" | "open" | "usopen" | "pga";
+type MajorTheme = "masters" | "open" | "usopen" | "pga" | "ausopen";
 
 interface ThemeContextType {
   theme: MajorTheme;
@@ -12,7 +12,7 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<MajorTheme>("open");
+  const [theme, setTheme] = useState<MajorTheme>("ausopen");
 
   useEffect(() => {
     // Apply theme to html wrapper

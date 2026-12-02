@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useTheme } from "@/context/ThemeContext";
-import { Settings, BarChart2, Award, DollarSign } from "lucide-react";
+import { Settings, BarChart2, Award, DollarSign, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -26,14 +26,15 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
             value={theme}
             onChange={(e: any) => setTheme(e.target.value)}
           >
-            <option value="masters">The Masters</option>
-            <option value="pga">PGA Championship</option>
-            <option value="usopen">US Open</option>
+            <option value="ausopen">Australian Open</option>
             <option value="open">The Open</option>
+            <option value="usopen">US Open</option>
+            <option value="pga">PGA Championship</option>
+            <option value="masters">The Masters</option>
           </select>
         </div>
         
-        <div className="flex items-center gap-4 md:gap-7 text-xs md:text-sm font-medium flex-wrap">
+        <div className="flex items-center gap-4 md:gap-6 text-xs md:text-sm font-medium flex-wrap">
           <button 
             onClick={() => setCurrentTab("leaderboard")}
             className={`flex items-center gap-1.5 transition-all ${currentTab === "leaderboard" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
@@ -47,6 +48,12 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
             <DollarSign className="w-4 h-4" /> Payouts
           </button>
           <button 
+            onClick={() => setCurrentTab("banter")}
+            className={`flex items-center gap-1.5 transition-all ${currentTab === "banter" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+          >
+            <MessageCircle className="w-4 h-4" /> Clubhouse
+          </button>
+          <button 
             onClick={() => setCurrentTab("halloffame")}
             className={`flex items-center gap-1.5 transition-all ${currentTab === "halloffame" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
           >
@@ -54,7 +61,7 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
           </button>
 
           <Link href="/join" className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 transition-opacity">
-            Join / My Card
+            Join / Pay
           </Link>
           
           <Link href="/admin" className="flex items-center gap-1.5 opacity-60 hover:opacity-100 transition-all">

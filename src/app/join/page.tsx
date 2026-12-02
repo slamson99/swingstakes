@@ -40,6 +40,7 @@ interface Golfer {
 }
 
 const TOURNAMENT_LABELS: Record<string, string> = {
+  ausopen: "Australian Open 2026",
   masters: "The Masters 2026",
   pga: "PGA Championship 2026",
   usopen: "US Open 2026",
@@ -70,7 +71,8 @@ function JoinPortalContent() {
   useEffect(() => {
     if (
       tournamentParam &&
-      (tournamentParam === "masters" ||
+      (tournamentParam === "ausopen" ||
+        tournamentParam === "masters" ||
         tournamentParam === "pga" ||
         tournamentParam === "usopen" ||
         tournamentParam === "open")
@@ -84,7 +86,7 @@ function JoinPortalContent() {
     try {
       const [sRes, gRes] = await Promise.all([
         fetch(`/api/sweepers?tournament=${theme}`),
-        fetch("/api/golf-data"),
+        fetch(`/api/golf-data?tournament=${theme}`),
       ]);
       const sData = await sRes.json();
       const gData = await gRes.json();
@@ -206,10 +208,11 @@ function JoinPortalContent() {
           value={theme}
           onChange={(e: any) => setTheme(e.target.value)}
         >
-          <option value="masters">The Masters</option>
-          <option value="pga">PGA Championship</option>
-          <option value="usopen">US Open</option>
+          <option value="ausopen">Australian Open</option>
           <option value="open">The Open</option>
+          <option value="usopen">US Open</option>
+          <option value="pga">PGA Championship</option>
+          <option value="masters">The Masters</option>
         </select>
       </div>
 

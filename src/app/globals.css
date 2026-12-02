@@ -63,6 +63,18 @@
   --border: #1E3A8A;
 }
 
+[data-theme="ausopen"] {
+  --background: #041d15;
+  --foreground: #f2fbf6;
+  --primary: #fbbf24;
+  --primary-foreground: #041d15;
+  --accent: #10b981;
+  --accent-foreground: #022c22;
+  --card: #082b20;
+  --card-foreground: #e6f7ef;
+  --border: #114434;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);

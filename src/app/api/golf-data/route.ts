@@ -1,55 +1,59 @@
 import { NextResponse } from 'next/server';
 import { formatAEST } from '@/lib/time';
+import { getTournamentConfig } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export async function GET() {
-  const url = 'https://site.api.espn.com/apis/site/v2/sports/golf/leaderboard';
-  
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const tournament = searchParams.get('tournament') || 'ausopen';
+
   try {
+    const config = await getTournamentConfig(tournament);
+    const leagueParam = config.espnLeague ? `?league=${encodeURIComponent(config.espnLeague)}` : '';
+    const url = `https://site.api.espn.com/apis/site/v2/sports/golf/leaderboard${leagueParam}`;
+
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) {
       throw new Error('Failed to fetch from ESPN');
     }
     const data = await res.json();
-    
-    // Safety check
+
     if (!data || !data.events || data.events.length === 0) {
       return NextResponse.json({ error: 'No active events found' }, { status: 404 });
     }
 
-    const event = data.events[0];
-    const tournamentName = event.name;
-    const competitors = event.competitions[0].competitors;
+    const event =
+      (config.espnEventId
+        ? data.events.find((e: any) => String(e.id) === String(config.espnEventId))
+        : null) || data.events[0];
 
-    // Map into simplified array
+    const tournamentName = event.name;
+    const competitors = event.competitions?.[0]?.competitors || [];
+    const course = event.courses?.[0];
+    const coursePar =
+      course?.shotsToPar ||
+      course?.par ||
+      (tournamentName.toLowerCase().includes('pga championship') ? 70 : 72);
+
     const leaderboard = competitors.map((c: any) => {
-      const athlete = c.athlete;
+      const athlete = c.athlete || {};
       const scores = c.linescores || [];
-      const scoreToday = c.score || "E";
-      const status = c.status || {}; // Contains current hole, etc.
-      
-      // ESPN indicates missed cut usually in status.type.description = "Cut" or similar
-      const isCut = status.type?.description === "Cut" || status.type?.id === "3";
-      
+      const status = c.status || {};
+      const isCut = status.type?.description === 'Cut' || status.type?.id === '3';
+
       const r1 = scores[0]?.value || 0;
       const r2 = scores[1]?.value || 0;
       const r3 = scores[2]?.value || 0;
       const r4 = scores[3]?.value || 0;
-      // Calculate movement
       const movement = c.movement || 0;
-      
-      // Parse explicit Course Par from API, dynamically falling back to Aronimink's 70
-      const course = event.courses?.[0];
-      const coursePar = course?.shotsToPar || course?.par || (tournamentName.toLowerCase().includes("pga championship") ? 70 : 72);
 
       const fullLinescores = scores.map((s: any) => {
         let dv = s.displayValue;
-        // Conditional fallback if ESPN drops explicit par relations
         if (!dv && s.value) {
           const diff = s.value - coursePar;
-          dv = diff > 0 ? `+${diff}` : diff === 0 ? "E" : `${diff}`;
+          dv = diff > 0 ? `+${diff}` : diff === 0 ? 'E' : `${diff}`;
         }
         return {
           period: s.period,
@@ -65,24 +69,34 @@ export async function GET() {
         name: athlete.displayName,
         headshot: athlete.headshot?.href || '',
         flag: athlete.flag?.href || '',
-        position: c.status?.position?.displayName || "-",
+        country: athlete.flag?.alt || '',
+        position: c.status?.position?.displayName || '-',
         movement,
-        score: c.score || "E", // Total related to par
-        r1, r2, r3, r4,
+        score: c.score || 'E',
+        r1,
+        r2,
+        r3,
+        r4,
         linescores: fullLinescores,
         isCut,
-        status: status.type?.description || "Active",
-        statusObj: status, // Send the full status object for deeper contextual tracking (hole, play state, etc.)
-        thru: status.displayValue || "",
+        status: status.type?.description || 'Active',
+        statusObj: status,
+        thru: status.displayValue || '',
       };
     });
 
-    const eventStatus = event.status?.type?.id || "1";
-    const eventStatusName = event.status?.type?.name || "STATUS_SCHEDULED";
-    const isFinal = eventStatus === "3" || eventStatusName === "STATUS_FINAL";
+    const eventStatus = event.status?.type?.id || '1';
+    const eventStatusName = event.status?.type?.name || 'STATUS_SCHEDULED';
+    const isFinal = eventStatus === '3' || eventStatusName === 'STATUS_FINAL';
 
     return NextResponse.json({
       tournamentName,
+      courseName: course?.name || config.courseName,
+      courseLocation: config.courseLocation,
+      courseType: config.courseType,
+      coursePar,
+      courseLat: config.courseLat,
+      courseLon: config.courseLon,
       leaderboard,
       isFinal,
       lastSynced: formatAEST(new Date()),
