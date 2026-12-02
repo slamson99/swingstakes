@@ -134,6 +134,7 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_type TEXT NOT NULL DEFAULT '';
     ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_lat DOUBLE PRECISION NOT NULL DEFAULT -37.959;
     ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS course_lon DOUBLE PRECISION NOT NULL DEFAULT 145.095;
+    ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS draft_videos JSONB NOT NULL DEFAULT '{}'::jsonb;
 
     CREATE TABLE IF NOT EXISTS banter_messages (
       id SERIAL PRIMARY KEY,
@@ -588,6 +589,28 @@ export async function reactBanterMessage(id: number, emoji: string): Promise<Rec
     [id, emoji]
   );
   return res.rows[0]?.reactions || {};
+}
+
+export async function getDraftVideos(tournamentSlug: string): Promise<Record<string, string>> {
+  if (!hasDatabaseUrl()) return {};
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(`SELECT draft_videos FROM tournaments WHERE slug = $1 LIMIT 1`, [tournamentSlug]);
+  return res.rows[0]?.draft_videos || {};
+}
+
+export async function saveDraftVideo(tournamentSlug: string, tier: string, url: string): Promise<Record<string, string>> {
+  if (!hasDatabaseUrl()) throw new Error('Database not connected');
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `UPDATE tournaments
+     SET draft_videos = jsonb_set(COALESCE(draft_videos, '{}'::jsonb), ARRAY[$2], to_jsonb($3::text))
+     WHERE slug = $1
+     RETURNING draft_videos`,
+    [tournamentSlug, tier, url.trim()]
+  );
+  return res.rows[0]?.draft_videos || {};
 }
 
 export async function saveDraftAllocations(

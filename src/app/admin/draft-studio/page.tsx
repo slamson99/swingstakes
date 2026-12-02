@@ -16,6 +16,10 @@ import {
   Wind,
   Droplets,
   Lock,
+  Video,
+  Square,
+  Newspaper,
+  Link2,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 
@@ -97,6 +101,15 @@ export default function DraftStudioPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [camOn, setCamOn] = useState(false);
 
+  // Screen Recording & Video Links
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const [recording, setRecording] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [videoLinks, setVideoLinks] = useState<Record<string, string>>({});
+  const [videoUrlInput, setVideoUrlInput] = useState("");
+  const [savingVideoUrl, setSavingVideoUrl] = useState(false);
+
   useEffect(() => {
     fetch("/api/admin/auth")
       .then((r) => r.json())
@@ -157,8 +170,89 @@ export default function DraftStudioPage() {
   };
 
   useEffect(() => {
-    if (unlocked) loadStudioData();
+    if (unlocked) {
+      loadStudioData();
+      fetch(`/api/admin/draft-videos?tournament=${theme}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.videos) setVideoLinks(d.videos);
+        })
+        .catch(() => {});
+    }
   }, [unlocked, theme]);
+
+  useEffect(() => {
+    setVideoUrlInput(videoLinks[`tier${activeTier}`] || "");
+  }, [activeTier, videoLinks]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const t = setInterval(() => setRecSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [recording]);
+
+  const startRecording = async () => {
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      let combinedStream = displayStream;
+      try {
+        const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        combinedStream = new MediaStream([
+          ...displayStream.getVideoTracks(),
+          ...displayStream.getAudioTracks(),
+          ...micStream.getAudioTracks(),
+        ]);
+      } catch {
+        // Proceed with display audio only if mic blocked
+      }
+      recordedChunksRef.current = [];
+      const recorder = new MediaRecorder(combinedStream, { mimeType: "video/webm" });
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: "video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `swingstakes_${theme}_tier${activeTier}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+        combinedStream.getTracks().forEach((t) => t.stop());
+        setRecording(false);
+        setRecSeconds(0);
+      };
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+      setRecording(true);
+    } catch {
+      alert("Screen recording cancelled or unsupported in this browser.");
+    }
+  };
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop();
+  };
+
+  const handleSaveVideoLink = async () => {
+    setSavingVideoUrl(true);
+    try {
+      const res = await fetch("/api/admin/draft-videos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          tier: `tier${activeTier}`,
+          url: videoUrlInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.videos) setVideoLinks(data.videos);
+      alert(`Saved Tier ${activeTier} video link for players!`);
+    } finally {
+      setSavingVideoUrl(false);
+    }
+  };
 
   // Populate default Tier candidates from ESPN field + $ decimal odds when tier or field changes
   useEffect(() => {
@@ -314,6 +408,21 @@ export default function DraftStudioPage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {!recording ? (
+            <button
+              onClick={startRecording}
+              className="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg"
+            >
+              <Video className="w-3.5 h-3.5" /> Record Tier {activeTier}
+            </button>
+          ) : (
+            <button
+              onClick={stopRecording}
+              className="px-3.5 py-1.5 rounded-lg bg-red-500 animate-pulse text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" /> Stop ({Math.floor(recSeconds / 60)}:{String(recSeconds % 60).padStart(2, "0")})
+            </button>
+          )}
           {([1, 2, 3, 4] as const).map((t) => (
             <button
               key={t}
@@ -410,11 +519,47 @@ export default function DraftStudioPage() {
               <span className="text-[10px] opacity-60">{remainingCandidates.length} left</span>
             </div>
             <textarea
-              rows={7}
+              rows={6}
               value={oddsInput}
               onChange={(e) => setOddsInput(e.target.value)}
               className="w-full bg-black/30 border border-[var(--border)] rounded-lg p-2 text-[11px] font-mono outline-none focus:border-[var(--primary)]"
             />
+          </div>
+
+          {/* Save Hosted Video Link for Players */}
+          <div className="glass-panel p-4 rounded-2xl border border-[var(--border)] space-y-2">
+            <p className="text-[10px] uppercase tracking-widest text-[var(--primary)] font-bold flex items-center gap-1">
+              <Link2 className="w-3.5 h-3.5" /> Share Tier {activeTier} Video Link
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={videoUrlInput}
+                onChange={(e) => setVideoUrlInput(e.target.value)}
+                placeholder="YouTube / Loom / Drive URL..."
+                className="flex-1 bg-black/30 border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-[var(--primary)]"
+              />
+              <button
+                onClick={handleSaveVideoLink}
+                disabled={savingVideoUrl}
+                className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-xs"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+
+          {/* Commissioner Intel & Rumours */}
+          <div className="glass-panel p-4 rounded-2xl border border-[var(--border)] space-y-2">
+            <p className="text-[10px] uppercase tracking-widest text-[var(--primary)] font-bold flex items-center gap-1">
+              <Newspaper className="w-3.5 h-3.5" /> Commissioner Intel & Rumours
+            </p>
+            <ul className="text-[11px] space-y-1.5 opacity-85 list-disc list-inside leading-snug">
+              <li><strong>Rory&apos;s Buzz:</strong> McIlroy stirred Sandbelt debate by ranking Kingston Heath ahead of Royal Melbourne.</li>
+              <li><strong>Adam Scott Streak:</strong> 27th Aus Open; 9 straight Top-16s chasing his 1st win since 2020.</li>
+              <li><strong>The Villain:</strong> Defending champ Rasmus Neergaard-Petersen embracing the villain role after beating Cam Smith on 18.</li>
+              <li><strong>Major Tickets:</strong> Winner earns 2027 Masters invite; Top 3 earn 2027 Open spots at St Andrews.</li>
+            </ul>
           </div>
         </div>
 

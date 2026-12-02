@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { PackRevealModal } from "@/components/PackRevealModal";
 
 interface Sweeper {
   id: string;
@@ -33,6 +34,8 @@ interface Sweeper {
 interface Golfer {
   id: string;
   name: string;
+  headshot?: string;
+  flag?: string;
   score: string;
   isCut: boolean;
   thru: string;
@@ -67,6 +70,8 @@ function JoinPortalContent() {
   const [paying, setPaying] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [copiedCard, setCopiedCard] = useState(false);
+  const [revealOpen, setRevealOpen] = useState(false);
+  const [videoLinks, setVideoLinks] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (
@@ -84,14 +89,17 @@ function JoinPortalContent() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [sRes, gRes] = await Promise.all([
+      const [sRes, gRes, vRes] = await Promise.all([
         fetch(`/api/sweepers?tournament=${theme}`),
         fetch(`/api/golf-data?tournament=${theme}`),
+        fetch(`/api/admin/draft-videos?tournament=${theme}`),
       ]);
       const sData = await sRes.json();
       const gData = await gRes.json();
+      const vData = await vRes.json();
       if (sData.sweepers) setSweepers(sData.sweepers);
       if (gData.leaderboard) setGolfers(gData.leaderboard);
+      if (vData.videos) setVideoLinks(vData.videos);
     } catch (e) {
       console.error(e);
     } finally {
@@ -385,6 +393,12 @@ function JoinPortalContent() {
               </div>
 
               <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={() => setRevealOpen(true)}
+                  className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] text-[var(--primary-foreground)] font-black py-3 px-4 rounded-xl text-sm hover:opacity-90"
+                >
+                  <Sparkles className="w-4 h-4" /> Pack Reveal / Draft Video
+                </button>
                 {!activeSweeper.paid && (
                   <button
                     onClick={() => handleStripePay(activeSweeper)}
@@ -400,7 +414,7 @@ function JoinPortalContent() {
                   className="flex-1 flex items-center justify-center gap-2 bg-black/30 hover:bg-white/10 border border-[var(--border)] font-bold py-3 px-4 rounded-xl text-sm transition-colors"
                 >
                   <Share2 className="w-4 h-4" />
-                  {copiedCard ? "Copied for WhatsApp!" : "Share My Squad"}
+                  {copiedCard ? "Copied!" : "Share Squad"}
                 </button>
               </div>
             </div>
@@ -411,6 +425,21 @@ function JoinPortalContent() {
           )}
         </section>
       </div>
+
+      {activeSweeper && (
+        <PackRevealModal
+          open={revealOpen}
+          onClose={() => setRevealOpen(false)}
+          sweeperName={activeSweeper.name}
+          videoLinks={videoLinks}
+          tiers={[
+            { tierNum: 4, golferName: activeSweeper.tier4, ...(() => { const g = getGolferLive(activeSweeper.tier4); return { headshot: g?.headshot, flag: g?.flag, score: g?.score, position: g?.position }; })() },
+            { tierNum: 3, golferName: activeSweeper.tier3, ...(() => { const g = getGolferLive(activeSweeper.tier3); return { headshot: g?.headshot, flag: g?.flag, score: g?.score, position: g?.position }; })() },
+            { tierNum: 2, golferName: activeSweeper.tier2, ...(() => { const g = getGolferLive(activeSweeper.tier2); return { headshot: g?.headshot, flag: g?.flag, score: g?.score, position: g?.position }; })() },
+            { tierNum: 1, golferName: activeSweeper.tier1, ...(() => { const g = getGolferLive(activeSweeper.tier1); return { headshot: g?.headshot, flag: g?.flag, score: g?.score, position: g?.position }; })() },
+          ]}
+        />
+      )}
     </div>
   );
 }

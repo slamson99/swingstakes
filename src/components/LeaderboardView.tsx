@@ -146,7 +146,7 @@ export function LeaderboardView() {
 
   const processedGolfers = useMemo(() => {
     const list = golfers.map(g => {
-      let finalScoreDisplay = g.score;
+      let finalScoreDisplay = String(safeRender(g.score));
       let finalScoreVal = calculateScoreValue(g.score);
       const { owner, tier } = getOwnerInfo(g.name);
       

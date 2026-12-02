@@ -37,51 +37,72 @@ export async function GET(request: Request) {
       course?.par ||
       (tournamentName.toLowerCase().includes('pga championship') ? 70 : 72);
 
+    const toStr = (v: any, fallback = ''): string => {
+      if (v == null) return fallback;
+      if (typeof v === 'object') {
+        if (v.displayValue != null) return String(v.displayValue);
+        if (v.value != null) return String(v.value);
+        return fallback;
+      }
+      return String(v);
+    };
+
+    const toNum = (v: any, fallback = 0): number => {
+      if (v == null) return fallback;
+      if (typeof v === 'object') {
+        const n = Number(v.value ?? v.displayValue);
+        return isNaN(n) ? fallback : n;
+      }
+      const n = Number(v);
+      return isNaN(n) ? fallback : n;
+    };
+
     const leaderboard = competitors.map((c: any) => {
       const athlete = c.athlete || {};
       const scores = c.linescores || [];
       const status = c.status || {};
       const isCut = status.type?.description === 'Cut' || status.type?.id === '3';
 
-      const r1 = scores[0]?.value || 0;
-      const r2 = scores[1]?.value || 0;
-      const r3 = scores[2]?.value || 0;
-      const r4 = scores[3]?.value || 0;
-      const movement = c.movement || 0;
+      const r1 = toNum(scores[0]?.value, 0);
+      const r2 = toNum(scores[1]?.value, 0);
+      const r3 = toNum(scores[2]?.value, 0);
+      const r4 = toNum(scores[3]?.value, 0);
+      const movement = toNum(c.movement, 0);
 
       const fullLinescores = scores.map((s: any) => {
-        let dv = s.displayValue;
-        if (!dv && s.value) {
-          const diff = s.value - coursePar;
+        const valNum = toNum(s.value, 0);
+        let dv = toStr(s.displayValue, '');
+        if (!dv && valNum) {
+          const diff = valNum - coursePar;
           dv = diff > 0 ? `+${diff}` : diff === 0 ? 'E' : `${diff}`;
         }
         return {
-          period: s.period,
-          value: s.value,
+          period: toNum(s.period, 1),
+          value: valNum,
           displayValue: dv,
-          inScore: s.inScore,
-          outScore: s.outScore,
+          inScore: toStr(s.inScore, '-'),
+          outScore: toStr(s.outScore, '-'),
         };
       });
 
       return {
-        id: athlete.id,
-        name: athlete.displayName,
+        id: toStr(athlete.id, String(Math.random())),
+        name: toStr(athlete.displayName, 'Unknown'),
         headshot: athlete.headshot?.href || '',
         flag: athlete.flag?.href || '',
-        country: athlete.flag?.alt || '',
-        position: c.status?.position?.displayName || '-',
+        country: toStr(athlete.flag?.alt, ''),
+        position: toStr(c.status?.position?.displayName, '-'),
         movement,
-        score: c.score || 'E',
+        score: toStr(c.score, 'E'),
         r1,
         r2,
         r3,
         r4,
         linescores: fullLinescores,
         isCut,
-        status: status.type?.description || 'Active',
+        status: toStr(status.type?.description, 'Active'),
         statusObj: status,
-        thru: status.displayValue || '',
+        thru: toStr(status.displayValue, ''),
       };
     });
 
