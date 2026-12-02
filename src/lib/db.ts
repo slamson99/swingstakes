@@ -1,0 +1,451 @@
+import { Pool } from 'pg';
+import exportData from '@/db/sheets-export.json';
+
+export interface SweeperEntry {
+  id: string; // sweeperNo as string for UI compatibility
+  dbId?: number;
+  userId?: number | null;
+  tournamentSlug: string;
+  name: string;
+  mobile: string;
+  email: string;
+  tier1: string;
+  tier2: string;
+  tier3: string;
+  tier4: string;
+  paid: boolean;
+  paidAt?: string | null;
+  stripeSessionId?: string | null;
+}
+
+export interface UserProfile {
+  id: number;
+  name: string;
+  mobile: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface TournamentConfig {
+  slug: string;
+  name: string;
+  year: number;
+  entryFeeCents: number;
+  maxSweepers: number;
+  hioCount: number;
+  isActive: boolean;
+}
+
+const TOURNAMENT_DEFAULTS: TournamentConfig[] = [
+  { slug: 'masters', name: 'Masters 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 1, isActive: false },
+  { slug: 'pga', name: 'PGA Championship 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: false },
+  { slug: 'usopen', name: 'US Open 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: false },
+  { slug: 'open', name: 'The Open 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 0, isActive: true },
+];
+
+let pool: Pool | null = null;
+let schemaReady = false;
+
+export function hasDatabaseUrl(): boolean {
+  return Boolean(process.env.DATABASE_URL);
+}
+
+export function getPool(): Pool {
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is not configured');
+  }
+  if (!pool) {
+    const isLocal = process.env.DATABASE_URL.includes('localhost') || process.env.DATABASE_URL.includes('127.0.0.1');
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+      max: 5,
+    });
+  }
+  return pool;
+}
+
+export async function ensureSchemaAndSeed(): Promise<void> {
+  if (schemaReady) return;
+  const db = getPool();
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      mobile TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS tournaments (
+      slug TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      year INTEGER NOT NULL DEFAULT 2026,
+      entry_fee_cents INTEGER NOT NULL DEFAULT 3000,
+      max_sweepers INTEGER NOT NULL DEFAULT 20,
+      hio_count INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT FALSE
+    );
+
+    CREATE TABLE IF NOT EXISTS sweep_entries (
+      id SERIAL PRIMARY KEY,
+      tournament_slug TEXT NOT NULL REFERENCES tournaments(slug) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      sweeper_no INTEGER NOT NULL,
+      sweeper_name TEXT NOT NULL DEFAULT '',
+      mobile TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      tier1 TEXT NOT NULL DEFAULT '',
+      tier2 TEXT NOT NULL DEFAULT '',
+      tier3 TEXT NOT NULL DEFAULT '',
+      tier4 TEXT NOT NULL DEFAULT '',
+      paid BOOLEAN NOT NULL DEFAULT FALSE,
+      paid_at TIMESTAMPTZ,
+      stripe_session_id TEXT,
+      stripe_payment_intent TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (tournament_slug, sweeper_no)
+    );
+  `);
+
+  // Seed tournaments if empty
+  for (const t of TOURNAMENT_DEFAULTS) {
+    await db.query(
+      `INSERT INTO tournaments (slug, name, year, entry_fee_cents, max_sweepers, hio_count, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (slug) DO NOTHING`,
+      [t.slug, t.name, t.year, t.entryFeeCents, t.maxSweepers, t.hioCount, t.isActive]
+    );
+  }
+
+  // Seed sweep_entries from Google Sheets export if table is empty
+  const countRes = await db.query('SELECT COUNT(*)::int AS cnt FROM sweep_entries');
+  if (countRes.rows[0].cnt === 0) {
+    const userCache = new Map<string, number>();
+    const raw = exportData as Record<string, { title: string; entries: Array<{ sweeperNo: string; name: string; tier1: string; tier2: string; tier3: string; tier4: string; paid: boolean }> }>;
+
+    for (const [slug, tab] of Object.entries(raw)) {
+      for (const entry of tab.entries) {
+        const cleanName = (entry.name || '').trim();
+        let userId: number | null = null;
+
+        if (cleanName) {
+          const key = cleanName.toLowerCase();
+          if (userCache.has(key)) {
+            userId = userCache.get(key)!;
+          } else {
+            const uRes = await db.query(
+              `INSERT INTO users (name) VALUES ($1) RETURNING id`,
+              [cleanName]
+            );
+            userId = uRes.rows[0].id;
+            userCache.set(key, userId!);
+          }
+        }
+
+        const sweeperNo = parseInt(entry.sweeperNo, 10) || 1;
+        await db.query(
+          `INSERT INTO sweep_entries
+            (tournament_slug, user_id, sweeper_no, sweeper_name, tier1, tier2, tier3, tier4, paid, paid_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (tournament_slug, sweeper_no) DO NOTHING`,
+          [
+            slug,
+            userId,
+            sweeperNo,
+            cleanName,
+            entry.tier1 || '',
+            entry.tier2 || '',
+            entry.tier3 || '',
+            entry.tier4 || '',
+            Boolean(entry.paid),
+            entry.paid ? new Date().toISOString() : null,
+          ]
+        );
+      }
+    }
+  }
+
+  schemaReady = true;
+}
+
+function getFallbackEntries(slug: string): SweeperEntry[] {
+  const raw = exportData as Record<string, { title: string; entries: Array<{ sweeperNo: string; name: string; tier1: string; tier2: string; tier3: string; tier4: string; paid: boolean }> }>;
+  const tab = raw[slug] || raw['open'];
+  if (!tab) return [];
+  return tab.entries
+    .filter(e => e.name)
+    .map(e => ({
+      id: e.sweeperNo,
+      tournamentSlug: slug,
+      name: e.name,
+      mobile: '',
+      email: '',
+      tier1: e.tier1,
+      tier2: e.tier2,
+      tier3: e.tier3,
+      tier4: e.tier4,
+      paid: e.paid,
+    }));
+}
+
+export async function getSweepersByTournament(slug: string): Promise<{ sweepers: SweeperEntry[]; source: 'postgres' | 'fallback' }> {
+  if (!hasDatabaseUrl()) {
+    return { sweepers: getFallbackEntries(slug), source: 'fallback' };
+  }
+
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `SELECT se.*, COALESCE(NULLIF(se.mobile, ''), u.mobile, '') AS resolved_mobile,
+            COALESCE(NULLIF(se.email, ''), u.email, '') AS resolved_email
+     FROM sweep_entries se
+     LEFT JOIN users u ON se.user_id = u.id
+     WHERE se.tournament_slug = $1 AND se.sweeper_name <> ''
+     ORDER BY se.sweeper_no ASC`,
+    [slug]
+  );
+
+  return {
+    source: 'postgres',
+    sweepers: res.rows.map(r => ({
+      id: String(r.sweeper_no),
+      dbId: r.id,
+      userId: r.user_id,
+      tournamentSlug: r.tournament_slug,
+      name: r.sweeper_name,
+      mobile: r.resolved_mobile || '',
+      email: r.resolved_email || '',
+      tier1: r.tier1 || '',
+      tier2: r.tier2 || '',
+      tier3: r.tier3 || '',
+      tier4: r.tier4 || '',
+      paid: Boolean(r.paid),
+      paidAt: r.paid_at ? new Date(r.paid_at).toISOString() : null,
+      stripeSessionId: r.stripe_session_id || null,
+    })),
+  };
+}
+
+export async function getAllUsers(): Promise<UserProfile[]> {
+  if (!hasDatabaseUrl()) {
+    const raw = exportData as Record<string, { entries: Array<{ name: string }> }>;
+    const seen = new Set<string>();
+    const list: UserProfile[] = [];
+    let idx = 1;
+    for (const tab of Object.values(raw)) {
+      for (const e of tab.entries) {
+        const n = (e.name || '').trim();
+        if (n && !seen.has(n.toLowerCase())) {
+          seen.add(n.toLowerCase());
+          list.push({ id: idx++, name: n, mobile: '', email: '', createdAt: new Date().toISOString() });
+        }
+      }
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(`SELECT id, name, mobile, email, created_at FROM users ORDER BY name ASC`);
+  return res.rows.map(r => ({
+    id: r.id,
+    name: r.name,
+    mobile: r.mobile || '',
+    email: r.email || '',
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+export async function registerSweeperEntry(params: {
+  tournamentSlug: string;
+  name: string;
+  mobile: string;
+  email: string;
+}): Promise<SweeperEntry> {
+  if (!hasDatabaseUrl()) {
+    throw new Error('Database not connected. Add DATABASE_URL to enable live registrations.');
+  }
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const cleanName = params.name.trim();
+  const cleanMobile = params.mobile.trim();
+  const cleanEmail = params.email.trim();
+
+  // Check if user already registered in this tournament
+  const existingEntry = await db.query(
+    `SELECT id, sweeper_no FROM sweep_entries WHERE tournament_slug = $1 AND LOWER(sweeper_name) = LOWER($2)`,
+    [params.tournamentSlug, cleanName]
+  );
+
+  // Upsert user directory
+  let userId: number;
+  const existingUser = await db.query(`SELECT id FROM users WHERE LOWER(name) = LOWER($1) LIMIT 1`, [cleanName]);
+  if (existingUser.rows.length > 0) {
+    userId = existingUser.rows[0].id;
+    await db.query(
+      `UPDATE users SET mobile = COALESCE(NULLIF($1, ''), mobile), email = COALESCE(NULLIF($2, ''), email) WHERE id = $3`,
+      [cleanMobile, cleanEmail, userId]
+    );
+  } else {
+    const uRes = await db.query(
+      `INSERT INTO users (name, mobile, email) VALUES ($1, $2, $3) RETURNING id`,
+      [cleanName, cleanMobile, cleanEmail]
+    );
+    userId = uRes.rows[0].id;
+  }
+
+  if (existingEntry.rows.length > 0) {
+    const row = existingEntry.rows[0];
+    await db.query(
+      `UPDATE sweep_entries SET mobile = $1, email = $2, user_id = $3 WHERE id = $4`,
+      [cleanMobile, cleanEmail, userId, row.id]
+    );
+    const { sweepers } = await getSweepersByTournament(params.tournamentSlug);
+    return sweepers.find(s => s.dbId === row.id)!;
+  }
+
+  // Find next available sweeper_no (either empty slot or max + 1)
+  const emptySlot = await db.query(
+    `SELECT id, sweeper_no FROM sweep_entries WHERE tournament_slug = $1 AND sweeper_name = '' ORDER BY sweeper_no ASC LIMIT 1`,
+    [params.tournamentSlug]
+  );
+
+  let targetNo: number;
+  if (emptySlot.rows.length > 0) {
+    targetNo = emptySlot.rows[0].sweeper_no;
+    await db.query(
+      `UPDATE sweep_entries SET user_id = $1, sweeper_name = $2, mobile = $3, email = $4 WHERE id = $5`,
+      [userId, cleanName, cleanMobile, cleanEmail, emptySlot.rows[0].id]
+    );
+  } else {
+    const maxRes = await db.query(
+      `SELECT COALESCE(MAX(sweeper_no), 0)::int AS max_no FROM sweep_entries WHERE tournament_slug = $1`,
+      [params.tournamentSlug]
+    );
+    targetNo = maxRes.rows[0].max_no + 1;
+    await db.query(
+      `INSERT INTO sweep_entries (tournament_slug, user_id, sweeper_no, sweeper_name, mobile, email)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [params.tournamentSlug, userId, targetNo, cleanName, cleanMobile, cleanEmail]
+    );
+  }
+
+  const { sweepers } = await getSweepersByTournament(params.tournamentSlug);
+  return sweepers.find(s => s.id === String(targetNo))!;
+}
+
+export async function updateSweeperEntry(params: {
+  tournamentSlug: string;
+  sweeperNo: string;
+  name?: string;
+  mobile?: string;
+  email?: string;
+  tier1?: string;
+  tier2?: string;
+  tier3?: string;
+  tier4?: string;
+  paid?: boolean;
+}): Promise<void> {
+  if (!hasDatabaseUrl()) {
+    throw new Error('Database not connected. Add DATABASE_URL to save changes.');
+  }
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const no = parseInt(params.sweeperNo, 10);
+
+  const currentRes = await db.query(
+    `SELECT * FROM sweep_entries WHERE tournament_slug = $1 AND sweeper_no = $2`,
+    [params.tournamentSlug, no]
+  );
+  if (currentRes.rows.length === 0) {
+    throw new Error(`Sweeper #${params.sweeperNo} not found in ${params.tournamentSlug}`);
+  }
+  const cur = currentRes.rows[0];
+
+  const nextName = params.name !== undefined ? params.name.trim() : cur.sweeper_name;
+  const nextMobile = params.mobile !== undefined ? params.mobile.trim() : cur.mobile;
+  const nextEmail = params.email !== undefined ? params.email.trim() : cur.email;
+  const nextPaid = params.paid !== undefined ? params.paid : cur.paid;
+
+  await db.query(
+    `UPDATE sweep_entries
+     SET sweeper_name = $1,
+         mobile = $2,
+         email = $3,
+         tier1 = $4,
+         tier2 = $5,
+         tier3 = $6,
+         tier4 = $7,
+         paid = $8,
+         paid_at = CASE WHEN $8 = TRUE AND paid = FALSE THEN NOW() WHEN $8 = FALSE THEN NULL ELSE paid_at END
+     WHERE id = $9`,
+    [
+      nextName,
+      nextMobile,
+      nextEmail,
+      params.tier1 !== undefined ? params.tier1.trim() : cur.tier1,
+      params.tier2 !== undefined ? params.tier2.trim() : cur.tier2,
+      params.tier3 !== undefined ? params.tier3.trim() : cur.tier3,
+      params.tier4 !== undefined ? params.tier4.trim() : cur.tier4,
+      nextPaid,
+      cur.id,
+    ]
+  );
+
+  if (cur.user_id) {
+    await db.query(
+      `UPDATE users SET name = $1, mobile = $2, email = $3 WHERE id = $4`,
+      [nextName, nextMobile, nextEmail, cur.user_id]
+    );
+  }
+}
+
+export async function deleteSweeperEntry(tournamentSlug: string, sweeperNo: string): Promise<void> {
+  if (!hasDatabaseUrl()) {
+    throw new Error('Database not connected.');
+  }
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  await db.query(
+    `DELETE FROM sweep_entries WHERE tournament_slug = $1 AND sweeper_no = $2`,
+    [tournamentSlug, parseInt(sweeperNo, 10)]
+  );
+}
+
+export async function markPaidByStripe(params: {
+  tournamentSlug: string;
+  sweeperNo: string;
+  sessionId: string;
+  paymentIntent?: string;
+}): Promise<void> {
+  if (!hasDatabaseUrl()) return;
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  await db.query(
+    `UPDATE sweep_entries
+     SET paid = TRUE, paid_at = NOW(), stripe_session_id = $1, stripe_payment_intent = $2
+     WHERE tournament_slug = $3 AND sweeper_no = $4`,
+    [params.sessionId, params.paymentIntent || null, params.tournamentSlug, parseInt(params.sweeperNo, 10)]
+  );
+}
+
+export async function saveDraftAllocations(
+  tournamentSlug: string,
+  allocations: Array<{ sweeperNo: string; tier1: string; tier2: string; tier3: string; tier4: string }>
+): Promise<void> {
+  if (!hasDatabaseUrl()) {
+    throw new Error('Database not connected.');
+  }
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  for (const alloc of allocations) {
+    await db.query(
+      `UPDATE sweep_entries
+       SET tier1 = $1, tier2 = $2, tier3 = $3, tier4 = $4
+       WHERE tournament_slug = $5 AND sweeper_no = $6`,
+      [alloc.tier1, alloc.tier2, alloc.tier3, alloc.tier4, tournamentSlug, parseInt(alloc.sweeperNo, 10)]
+    );
+  }
+}

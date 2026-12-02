@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET() {
-  const url = 'http://site.api.espn.com/apis/site/v2/sports/golf/leaderboard';
+  const url = 'https://site.api.espn.com/apis/site/v2/sports/golf/leaderboard';
   
   try {
     const res = await fetch(url, { cache: 'no-store' });

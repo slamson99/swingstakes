@@ -1,0 +1,421 @@
+"use client";
+
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  Phone,
+  Mail,
+  UserPlus,
+  Trophy,
+  Share2,
+  AlertCircle,
+  Sparkles,
+} from "lucide-react";
+import { useTheme } from "@/context/ThemeContext";
+
+interface Sweeper {
+  id: string;
+  name: string;
+  mobile: string;
+  email: string;
+  tier1: string;
+  tier2: string;
+  tier3: string;
+  tier4: string;
+  paid: boolean;
+}
+
+interface Golfer {
+  id: string;
+  name: string;
+  score: string;
+  isCut: boolean;
+  thru: string;
+  position: string;
+}
+
+const TOURNAMENT_LABELS: Record<string, string> = {
+  masters: "The Masters 2026",
+  pga: "PGA Championship 2026",
+  usopen: "US Open 2026",
+  open: "The Open 2026",
+};
+
+function JoinPortalContent() {
+  const { theme, setTheme } = useTheme();
+  const searchParams = useSearchParams();
+  const paidParam = searchParams.get("paid");
+  const sweeperParam = searchParams.get("sweeper");
+  const tournamentParam = searchParams.get("tournament");
+
+  const [sweepers, setSweepers] = useState<Sweeper[]>([]);
+  const [golfers, setGolfers] = useState<Golfer[]>([]);
+  const [selectedName, setSelectedName] = useState<string>(sweeperParam || "");
+  const [loading, setLoading] = useState(true);
+
+  // Registration form state
+  const [name, setName] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [copiedCard, setCopiedCard] = useState(false);
+
+  useEffect(() => {
+    if (
+      tournamentParam &&
+      (tournamentParam === "masters" ||
+        tournamentParam === "pga" ||
+        tournamentParam === "usopen" ||
+        tournamentParam === "open")
+    ) {
+      setTheme(tournamentParam);
+    }
+  }, [tournamentParam, setTheme]);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [sRes, gRes] = await Promise.all([
+        fetch(`/api/sweepers?tournament=${theme}`),
+        fetch("/api/golf-data"),
+      ]);
+      const sData = await sRes.json();
+      const gData = await gRes.json();
+      if (sData.sweepers) setSweepers(sData.sweepers);
+      if (gData.leaderboard) setGolfers(gData.leaderboard);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [theme]);
+
+  const activeSweeper = useMemo(() => {
+    if (!selectedName) return null;
+    return sweepers.find((s) => s.name.toLowerCase() === selectedName.toLowerCase()) || null;
+  }, [sweepers, selectedName]);
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/sweepers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          name: name.trim(),
+          mobile: mobile.trim(),
+          email: email.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Registration failed");
+      await loadData();
+      setSelectedName(data.sweeper.name);
+      setName("");
+      setMobile("");
+      setEmail("");
+      setFeedback({
+        type: "success",
+        text: `You're in, ${data.sweeper.name}! Complete your $30 entry below via Stripe.`,
+      });
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStripePay = async (sweeper: Sweeper) => {
+    setPaying(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          sweeperNo: sweeper.id,
+          sweeperName: sweeper.name,
+          email: sweeper.email,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not start Stripe Checkout");
+      if (data.url) {
+        window.location.href = data.url;
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+      setPaying(false);
+    }
+  };
+
+  const getGolferLive = (golferName: string) => {
+    if (!golferName) return null;
+    return golfers.find((g) => g.name.toLowerCase() === golferName.trim().toLowerCase()) || null;
+  };
+
+  const copyMyTeam = () => {
+    if (!activeSweeper) return;
+    const tiers = [activeSweeper.tier1, activeSweeper.tier2, activeSweeper.tier3, activeSweeper.tier4].filter(Boolean);
+    const lines = tiers.map((t, i) => {
+      const live = getGolferLive(t);
+      return `T${i + 1}: ${t}${live ? ` (${live.score}${live.isCut ? " CUT" : ""})` : ""}`;
+    });
+    const text = `⛳ *${activeSweeper.name}'s ${TOURNAMENT_LABELS[theme] || theme} Sweep Squad*\n${lines.join("\n")}\n\nTrack live on Swingstakes!`;
+    navigator.clipboard.writeText(text);
+    setCopiedCard(true);
+    setTimeout(() => setCopiedCard(false), 2000);
+  };
+
+  return (
+    <div className="min-h-screen relative overflow-hidden p-4 md:p-8 max-w-5xl mx-auto space-y-8 pb-20">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-xs uppercase tracking-widest opacity-60 hover:opacity-100 mb-2"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to Leaderboard
+          </Link>
+          <h1 className="text-3xl md:text-4xl font-black uppercase tracking-wider text-[var(--primary)] flex items-center gap-3">
+            <Sparkles className="w-7 h-7" /> Player Sweep Hub
+          </h1>
+          <p className="text-sm opacity-70 mt-1">
+            Register for {TOURNAMENT_LABELS[theme] || theme}, pay your $30 entry via Stripe, or track your live squad.
+          </p>
+        </div>
+
+        <select
+          className="bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm outline-none cursor-pointer"
+          value={theme}
+          onChange={(e: any) => setTheme(e.target.value)}
+        >
+          <option value="masters">The Masters</option>
+          <option value="pga">PGA Championship</option>
+          <option value="usopen">US Open</option>
+          <option value="open">The Open</option>
+        </select>
+      </div>
+
+      {paidParam === "success" && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="p-4 rounded-xl bg-green-500/15 border border-green-500/40 flex items-center gap-3 text-green-300"
+        >
+          <CheckCircle2 className="w-6 h-6 shrink-0" />
+          <div>
+            <p className="font-bold">Payment Received! Welcome to the sweep{sweeperParam ? `, ${sweeperParam}` : ""}.</p>
+            <p className="text-xs opacity-80">Your Paid badge updates automatically via Stripe.</p>
+          </div>
+        </motion.div>
+      )}
+
+      {paidParam === "cancelled" && (
+        <div className="p-4 rounded-xl bg-yellow-500/15 border border-yellow-500/40 flex items-center gap-3 text-yellow-200 text-sm">
+          <AlertCircle className="w-5 h-5 shrink-0" />
+          <span>Stripe checkout was cancelled. You can complete payment anytime below.</span>
+        </div>
+      )}
+
+      {feedback && (
+        <div
+          className={`p-4 rounded-xl border text-sm flex items-center gap-3 ${
+            feedback.type === "success"
+              ? "bg-green-500/15 border-green-500/40 text-green-300"
+              : "bg-red-500/15 border-red-500/40 text-red-300"
+          }`}
+        >
+          {feedback.type === "success" ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <AlertCircle className="w-5 h-5 shrink-0" />}
+          <span>{feedback.text}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* User Registration Form */}
+        <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] space-y-5">
+          <div className="border-b border-[var(--border)] pb-4">
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <UserPlus className="w-5 h-5 text-[var(--primary)]" /> Join the Sweep
+            </h2>
+            <p className="text-xs opacity-60 mt-1">
+              Enter your details once. Your mobile number is used for WhatsApp sweep updates.
+            </p>
+          </div>
+
+          <form onSubmit={handleRegister} className="space-y-4">
+            <div>
+              <label className="text-xs uppercase tracking-wider opacity-60 block mb-1">Full Name / Nickname *</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Ryan"
+                className="w-full bg-black/20 border border-[var(--border)] rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs uppercase tracking-wider opacity-60 block mb-1 flex items-center gap-1">
+                <Phone className="w-3 h-3" /> Mobile Number (WhatsApp)
+              </label>
+              <input
+                type="tel"
+                value={mobile}
+                onChange={(e) => setMobile(e.target.value)}
+                placeholder="e.g. 0412 345 678"
+                className="w-full bg-black/20 border border-[var(--border)] rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs uppercase tracking-wider opacity-60 block mb-1 flex items-center gap-1">
+                <Mail className="w-3 h-3" /> Email (for Stripe receipt)
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full bg-black/20 border border-[var(--border)] rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold uppercase tracking-wider text-sm py-3 rounded-xl hover:opacity-90 transition-opacity disabled:opacity-50"
+            >
+              {submitting ? "Registering..." : "Enter Sweep"}
+            </button>
+          </form>
+        </section>
+
+        {/* Personal Sweeper Card + Stripe Pay */}
+        <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] space-y-5 flex flex-col">
+          <div className="border-b border-[var(--border)] pb-4">
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-[var(--primary)]" /> My Sweeper Card
+            </h2>
+            <p className="text-xs opacity-60 mt-1">Select your name to pay your $30 entry or track your drafted golfers.</p>
+          </div>
+
+          <div>
+            <label className="text-xs uppercase tracking-wider opacity-60 block mb-1">Select Sweeper</label>
+            <select
+              value={selectedName}
+              onChange={(e) => setSelectedName(e.target.value)}
+              className="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)] cursor-pointer"
+            >
+              <option value="">-- Choose your name ({sweepers.length} entered) --</option>
+              {sweepers.map((s) => (
+                <option key={s.id} value={s.name}>
+                  #{s.id} {s.name} {s.paid ? "(Paid ✓)" : "(Unpaid)"}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {loading ? (
+            <div className="text-sm opacity-50 py-8 text-center animate-pulse">Loading sweepers...</div>
+          ) : activeSweeper ? (
+            <div className="space-y-4 flex-1 flex flex-col justify-between">
+              <div className="bg-black/20 border border-[var(--border)] rounded-xl p-4 space-y-3">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <span className="text-xs opacity-50 uppercase tracking-wider">Sweeper #{activeSweeper.id}</span>
+                    <h3 className="text-xl font-black">{activeSweeper.name}</h3>
+                  </div>
+                  {activeSweeper.paid ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-500/20 text-green-400 text-xs font-bold">
+                      <CheckCircle2 className="w-4 h-4" /> Paid
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-500/20 text-yellow-300 text-xs font-bold">
+                      Unpaid ($30)
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+                  {[
+                    { label: "Tier 1", golfer: activeSweeper.tier1 },
+                    { label: "Tier 2", golfer: activeSweeper.tier2 },
+                    { label: "Tier 3", golfer: activeSweeper.tier3 },
+                    { label: "Tier 4", golfer: activeSweeper.tier4 },
+                  ].map((slot) => {
+                    const live = getGolferLive(slot.golfer);
+                    return (
+                      <div key={slot.label} className="flex justify-between items-center text-sm">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 opacity-70">
+                            {slot.label}
+                          </span>
+                          <span className={live?.isCut ? "line-through opacity-50 text-red-400" : "font-medium"}>
+                            {slot.golfer || "Pending Draft"}
+                          </span>
+                        </div>
+                        <span className="font-mono font-bold text-xs">
+                          {live ? `${live.score} (${live.position})` : "-"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                {!activeSweeper.paid && (
+                  <button
+                    onClick={() => handleStripePay(activeSweeper)}
+                    disabled={paying}
+                    className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-xl text-sm transition-colors disabled:opacity-50"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    {paying ? "Redirecting to Stripe..." : "Pay $30 via Stripe"}
+                  </button>
+                )}
+                <button
+                  onClick={copyMyTeam}
+                  className="flex-1 flex items-center justify-center gap-2 bg-black/30 hover:bg-white/10 border border-[var(--border)] font-bold py-3 px-4 rounded-xl text-sm transition-colors"
+                >
+                  <Share2 className="w-4 h-4" />
+                  {copiedCard ? "Copied for WhatsApp!" : "Share My Squad"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="text-sm opacity-50 py-8 text-center">
+              Select your name above or register on the left to view your card.
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export default function JoinPage() {
+  return (
+    <Suspense fallback={<div className="p-12 text-center animate-pulse">Loading Sweep Hub...</div>}>
+      <JoinPortalContent />
+    </Suspense>
+  );
+}

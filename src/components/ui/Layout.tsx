@@ -16,13 +16,13 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
         <div className="w-[80vw] h-[80vw] bg-[var(--primary)] rounded-full blur-[120px] mix-blend-screen" />
       </div>
 
-      <nav className="relative z-10 glass-panel border-b px-6 py-4 flex items-center justify-between sticky top-0">
-        <div className="flex items-center gap-4">
-          <h1 className="text-2xl font-black tracking-tight uppercase" style={{ color: "var(--primary)" }}>
+      <nav className="relative z-10 glass-panel border-b px-4 md:px-6 py-3 md:py-4 flex flex-wrap items-center justify-between gap-3 sticky top-0">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl md:text-2xl font-black tracking-tight uppercase" style={{ color: "var(--primary)" }}>
             Swingstakes
           </h1>
           <select 
-            className="ml-4 bg-transparent border border-[var(--border)] rounded px-3 py-1 text-sm outline-none cursor-pointer focus:ring-2 focus:ring-[var(--primary)]"
+            className="bg-transparent border border-[var(--border)] rounded px-2.5 py-1 text-xs md:text-sm outline-none cursor-pointer focus:ring-2 focus:ring-[var(--primary)]"
             value={theme}
             onChange={(e: any) => setTheme(e.target.value)}
           >
@@ -33,29 +33,31 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
           </select>
         </div>
         
-        <div className="flex items-center gap-8 text-sm font-medium">
+        <div className="flex items-center gap-4 md:gap-7 text-xs md:text-sm font-medium flex-wrap">
           <button 
             onClick={() => setCurrentTab("leaderboard")}
-            className={`flex items-center gap-2 transition-all ${currentTab === "leaderboard" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+            className={`flex items-center gap-1.5 transition-all ${currentTab === "leaderboard" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
           >
             <BarChart2 className="w-4 h-4" /> Leaderboard
           </button>
           <button 
             onClick={() => setCurrentTab("payouts")}
-            className={`flex items-center gap-2 transition-all ${currentTab === "payouts" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+            className={`flex items-center gap-1.5 transition-all ${currentTab === "payouts" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
           >
             <DollarSign className="w-4 h-4" /> Payouts
           </button>
           <button 
             onClick={() => setCurrentTab("halloffame")}
-            className={`flex items-center gap-2 transition-all ${currentTab === "halloffame" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
+            className={`flex items-center gap-1.5 transition-all ${currentTab === "halloffame" ? "text-[var(--primary)]" : "opacity-60 hover:opacity-100"}`}
           >
             <Award className="w-4 h-4" /> Hall of Fame
           </button>
+
+          <Link href="/join" className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 transition-opacity">
+            Join / My Card
+          </Link>
           
-          <div className="w-px h-6 bg-[var(--border)] mx-2" />
-          
-          <Link href="/admin" className="flex items-center gap-2 opacity-60 hover:opacity-100 transition-all">
+          <Link href="/admin" className="flex items-center gap-1.5 opacity-60 hover:opacity-100 transition-all">
             <Settings className="w-4 h-4" /> Admin
           </Link>
         </div>

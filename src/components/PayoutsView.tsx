@@ -2,12 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { CheckCircle2, Circle, DollarSign, Users, Award, Target, Lock, Unlock } from "lucide-react";
+import { CheckCircle2, Circle, DollarSign, Award, Target, Lock, Unlock, CreditCard } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 
 interface Sweeper {
   id: string;
   name: string;
+  email?: string;
   paid: boolean;
 }
 
@@ -18,6 +19,13 @@ export function PayoutsView() {
   const [passcode, setPasscode] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/admin/auth")
+      .then(r => r.json())
+      .then(d => { if (d.authenticated) setIsAdmin(true); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     async function getSweepers() {
@@ -32,12 +40,22 @@ export function PayoutsView() {
     getSweepers();
   }, [theme]);
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (passcode === "5225") {
-      setIsAdmin(true);
-    } else {
-      alert("Invalid Admin Passcode");
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode }),
+      });
+      if (res.ok) {
+        setIsAdmin(true);
+        setPasscode("");
+      } else {
+        alert("Invalid Admin Passcode");
+      }
+    } catch {
+      alert("Login failed");
     }
   };
 
@@ -46,13 +64,12 @@ export function PayoutsView() {
     setIsUpdating(true);
     try {
       const res = await fetch("/api/sweepers", {
-        method: "POST",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          context: theme,
+          tournamentSlug: theme,
           sweeperId: id,
-          isPaid: !currentStatus,
-          passcode: "5225"
+          paid: !currentStatus,
         })
       });
       
@@ -65,6 +82,28 @@ export function PayoutsView() {
     } catch (err: any) {
       alert(err.message);
     } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleStripePay = async (sweeper: Sweeper) => {
+    setIsUpdating(true);
+    try {
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          sweeperNo: sweeper.id,
+          sweeperName: sweeper.name,
+          email: sweeper.email,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Stripe Checkout error");
+      if (data.url) window.location.href = data.url;
+    } catch (err: any) {
+      alert(err.message);
       setIsUpdating(false);
     }
   };
@@ -142,18 +181,30 @@ export function PayoutsView() {
 
           <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[400px] overflow-y-auto pr-2 ${isUpdating ? "opacity-50 pointer-events-none" : ""}`}>
             {participants.map(p => (
-              <button 
+              <div
                 key={p.id}
-                onClick={() => togglePaid(p.id, p.paid)}
-                disabled={!isAdmin}
                 className={`flex items-center justify-between p-3 rounded-lg border transition-all 
-                  ${p.paid ? "bg-[var(--primary)]/10 border-[var(--primary)]/50" : "bg-black/20 border-[var(--border)]"} 
-                  ${isAdmin ? "hover:bg-white/5 cursor-pointer" : "cursor-default"}`
+                  ${p.paid ? "bg-[var(--primary)]/10 border-[var(--primary)]/50" : "bg-black/20 border-[var(--border)]"}`
                 }
               >
-                <span className={`font-medium ${p.paid ? "" : "opacity-70"}`}>{p.name}</span>
-                {p.paid ? <CheckCircle2 className="text-[var(--primary)] w-5 h-5" /> : <Circle className="opacity-30 w-5 h-5" />}
-              </button>
+                <button
+                  onClick={() => togglePaid(p.id, p.paid)}
+                  disabled={!isAdmin}
+                  className={`flex items-center gap-2 flex-1 text-left ${isAdmin ? "cursor-pointer hover:opacity-80" : "cursor-default"}`}
+                >
+                  {p.paid ? <CheckCircle2 className="text-[var(--primary)] w-5 h-5 shrink-0" /> : <Circle className="opacity-30 w-5 h-5 shrink-0" />}
+                  <span className={`font-medium truncate ${p.paid ? "" : "opacity-70"}`}>{p.name}</span>
+                </button>
+                {!p.paid && (
+                  <button
+                    onClick={() => handleStripePay(p)}
+                    title="Pay $30 via Stripe"
+                    className="ml-2 px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 shrink-0"
+                  >
+                    <CreditCard className="w-3 h-3" /> Pay
+                  </button>
+                )}
+              </div>
             ))}
             {participants.length === 0 && <div className="col-span-2 text-center opacity-50 p-4">Loading Participants...</div>}
           </div>

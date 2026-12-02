@@ -1,0 +1,742 @@
+{
+  "masters": {
+    "title": "Masters 2026",
+    "entries": [
+      {
+        "sweeperNo": "1",
+        "name": "Ryan",
+        "tier1": "Min Woo Lee",
+        "tier2": "Cameron Smith",
+        "tier3": "Carlos Ortiz",
+        "tier4": "Zach Johnson",
+        "paid": true
+      },
+      {
+        "sweeperNo": "2",
+        "name": "Saul",
+        "tier1": "Jordan Spieth",
+        "tier2": "Jason Day",
+        "tier3": "Daniel Berger",
+        "tier4": "Johnny Keefer",
+        "paid": true
+      },
+      {
+        "sweeperNo": "3",
+        "name": "Greg",
+        "tier1": "Jon Rahm",
+        "tier2": "Justin Thomas",
+        "tier3": "Sam Stevens",
+        "tier4": "Ángel Cabrera",
+        "paid": true
+      },
+      {
+        "sweeperNo": "4",
+        "name": "Rowan",
+        "tier1": "Viktor Hovland",
+        "tier2": "Maverick McNealy",
+        "tier3": "Sungjae Im",
+        "tier4": "Rasmus Neergaard-Petersen",
+        "paid": true
+      },
+      {
+        "sweeperNo": "5",
+        "name": "Will",
+        "tier1": "Tommy Fleetwood",
+        "tier2": "Shane Lowry",
+        "tier3": "Ryan Fox",
+        "tier4": "Bubba Watson",
+        "paid": true
+      },
+      {
+        "sweeperNo": "6",
+        "name": "Matt",
+        "tier1": "Bryson DeChambeau",
+        "tier2": "Jacob Bridgeman",
+        "tier3": "Ryan Gerard",
+        "tier4": "Matt McCarty",
+        "paid": true
+      },
+      {
+        "sweeperNo": "7",
+        "name": "Steve",
+        "tier1": "Nicolai Højgaard",
+        "tier2": "Tyrrell Hatton",
+        "tier3": "Casey Jarvis",
+        "tier4": "Andrew Novak",
+        "paid": true
+      },
+      {
+        "sweeperNo": "8",
+        "name": "Mark",
+        "tier1": "Brooks Koepka",
+        "tier2": "Chris Gotterup",
+        "tier3": "Keegan Bradley",
+        "tier4": "Max Greyserman",
+        "paid": true
+      },
+      {
+        "sweeperNo": "9",
+        "name": "David S",
+        "tier1": "Scottie Scheffler",
+        "tier2": "Marco Penge",
+        "tier3": "Rasmus Højgaard",
+        "tier4": "Charl Schwartzel",
+        "paid": true
+      },
+      {
+        "sweeperNo": "10",
+        "name": "Brad",
+        "tier1": "Xander Schauffele",
+        "tier2": "Corey Conners",
+        "tier3": "Max Homa",
+        "tier4": "Ethan Fang",
+        "paid": true
+      },
+      {
+        "sweeperNo": "11",
+        "name": "Maxx",
+        "tier1": "Collin Morikawa",
+        "tier2": "Adam Scott",
+        "tier3": "Brian Harman",
+        "tier4": "Nick Taylor",
+        "paid": true
+      },
+      {
+        "sweeperNo": "12",
+        "name": "Josh P",
+        "tier1": "Si Woo Kim",
+        "tier2": "Sepp Straka",
+        "tier3": "Aldrich Potgieter",
+        "tier4": "Sami Välimäki",
+        "paid": true
+      },
+      {
+        "sweeperNo": "13",
+        "name": "Daniel",
+        "tier1": "Matt Fitzpatrick",
+        "tier2": "Akshay Bhatia",
+        "tier3": "Ben Griffin",
+        "tier4": "Michael Kim",
+        "paid": false
+      },
+      {
+        "sweeperNo": "14",
+        "name": "Samson",
+        "tier1": "Cameron Young",
+        "tier2": "Kurt Kitayama",
+        "tier3": "Aaron Rai",
+        "tier4": "Michael Brennan",
+        "paid": true
+      },
+      {
+        "sweeperNo": "15",
+        "name": "Josh J",
+        "tier1": "Robert MacIntyre",
+        "tier2": "Jake Knapp",
+        "tier3": "Harry Hall",
+        "tier4": "Vijay Singh",
+        "paid": true
+      },
+      {
+        "sweeperNo": "16",
+        "name": "Jarryd",
+        "tier1": "Ludvig Åberg",
+        "tier2": "Patrick Cantlay",
+        "tier3": "Gary Woodland",
+        "tier4": "Sergio García",
+        "paid": true
+      },
+      {
+        "sweeperNo": "17",
+        "name": "Gary",
+        "tier1": "Rory McIlroy",
+        "tier2": "Sam Burns",
+        "tier3": "Kristoffer Reitan",
+        "tier4": "Tom McKibbin",
+        "paid": true
+      },
+      {
+        "sweeperNo": "18",
+        "name": "Alexa",
+        "tier1": "Justin Rose",
+        "tier2": "Harris English",
+        "tier3": "Alex Noren",
+        "tier4": "Haotong Li",
+        "paid": true
+      },
+      {
+        "sweeperNo": "19",
+        "name": "Jonti",
+        "tier1": "Hideki Matsuyama",
+        "tier2": "J.J. Spaun",
+        "tier3": "Dustin Johnson",
+        "tier4": "Nico Echavarria",
+        "paid": true
+      },
+      {
+        "sweeperNo": "20",
+        "name": "David P",
+        "tier1": "Patrick Reed",
+        "tier2": "Russell Henley",
+        "tier3": "Wyndham Clark",
+        "tier4": "Davis Riley",
+        "paid": true
+      }
+    ]
+  },
+  "usopen": {
+    "title": "US Open 2026",
+    "entries": [
+      {
+        "sweeperNo": "1",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "2",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "3",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "4",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "5",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "6",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "7",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "8",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "9",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "10",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "11",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "12",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "13",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "14",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "15",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "16",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "17",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "18",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "19",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      },
+      {
+        "sweeperNo": "20",
+        "name": "",
+        "tier1": "",
+        "tier2": "",
+        "tier3": "",
+        "tier4": "",
+        "paid": false
+      }
+    ]
+  },
+  "pga": {
+    "title": "PGA Championship 2026",
+    "entries": [
+      {
+        "sweeperNo": "1",
+        "name": "Maxx",
+        "tier1": "Jon Rahm",
+        "tier2": "Alex Fitzpatrick",
+        "tier3": "Thomas Detry",
+        "tier4": "Sudarshan Yellamaraju",
+        "paid": true
+      },
+      {
+        "sweeperNo": "2",
+        "name": "Josh J",
+        "tier1": "Justin Rose",
+        "tier2": "Si Woo Kim",
+        "tier3": "Alex Noren",
+        "tier4": "Ryan Fox",
+        "paid": false
+      },
+      {
+        "sweeperNo": "3",
+        "name": "Mark",
+        "tier1": "Rory McIlroy",
+        "tier2": "Jason Day",
+        "tier3": "Matt McCarty",
+        "tier4": "Haotong Li",
+        "paid": true
+      },
+      {
+        "sweeperNo": "4",
+        "name": "David S",
+        "tier1": "Chris Gotterup",
+        "tier2": "Kurt Kitayama",
+        "tier3": "Aaron Rai",
+        "tier4": "Dustin Johnson",
+        "paid": false
+      },
+      {
+        "sweeperNo": "5",
+        "name": "Rowan",
+        "tier1": "Justin Thomas",
+        "tier2": "Nicolai Højgaard",
+        "tier3": "Wyndham Clark",
+        "tier4": "Sam Stevens",
+        "paid": true
+      },
+      {
+        "sweeperNo": "6",
+        "name": "Jarryd",
+        "tier1": "Ludvig Åberg",
+        "tier2": "Shane Lowry",
+        "tier3": "Sungjae Im",
+        "tier4": "Keith Mitchell",
+        "paid": true
+      },
+      {
+        "sweeperNo": "7",
+        "name": "Josh P",
+        "tier1": "Sam Burns",
+        "tier2": "Patrick Reed",
+        "tier3": "Marco Penge",
+        "tier4": "Cameron Smith",
+        "paid": true
+      },
+      {
+        "sweeperNo": "8",
+        "name": "Saul",
+        "tier1": "Tommy Fleetwood",
+        "tier2": "Akshay Bhatia",
+        "tier3": "Harry Hall",
+        "tier4": "Bud Cauley",
+        "paid": true
+      },
+      {
+        "sweeperNo": "9",
+        "name": "Matt",
+        "tier1": "Russell Henley",
+        "tier2": "Hideki Matsuyama",
+        "tier3": "David Puig",
+        "tier4": "Ricky Castillo",
+        "paid": true
+      },
+      {
+        "sweeperNo": "10",
+        "name": "Alexa",
+        "tier1": "Cameron Young",
+        "tier2": "Harris English",
+        "tier3": "Ryan Gerard",
+        "tier4": "Aldrich Potgieter",
+        "paid": true
+      },
+      {
+        "sweeperNo": "11",
+        "name": "Jonti",
+        "tier1": "Min Woo Lee",
+        "tier2": "Adam Scott",
+        "tier3": "Pierceson Coody",
+        "tier4": "J.T. Poston",
+        "paid": true
+      },
+      {
+        "sweeperNo": "12",
+        "name": "Steve",
+        "tier1": "Tyrrell Hatton",
+        "tier2": "Joaquín Niemann",
+        "tier3": "Jacob Bridgeman",
+        "tier4": "Matt Wallace",
+        "paid": true
+      },
+      {
+        "sweeperNo": "13",
+        "name": "Brad",
+        "tier1": "Patrick Cantlay",
+        "tier2": "Viktor Hovland",
+        "tier3": "Nick Taylor",
+        "tier4": "Jordan Smith",
+        "paid": true
+      },
+      {
+        "sweeperNo": "14",
+        "name": "Samson",
+        "tier1": "Scottie Scheffler",
+        "tier2": "Keegan Bradley",
+        "tier3": "Sahith Theegala",
+        "tier4": "Max Homa",
+        "paid": true
+      },
+      {
+        "sweeperNo": "15",
+        "name": "Ryan",
+        "tier1": "Collin Morikawa",
+        "tier2": "Alex Smalley",
+        "tier3": "Michael Thorbjornsen",
+        "tier4": "Andrew Novak",
+        "paid": true
+      },
+      {
+        "sweeperNo": "16",
+        "name": "Gary",
+        "tier1": "Rickie Fowler",
+        "tier2": "J.J. Spaun",
+        "tier3": "Corey Conners",
+        "tier4": "Brian Harman",
+        "paid": true
+      },
+      {
+        "sweeperNo": "17",
+        "name": "Greg",
+        "tier1": "Xander Schauffele",
+        "tier2": "Robert MacIntyre",
+        "tier3": "Gary Woodland",
+        "tier4": "Angel Ayora",
+        "paid": true
+      },
+      {
+        "sweeperNo": "18",
+        "name": "Daniel",
+        "tier1": "Bryson DeChambeau",
+        "tier2": "Maverick McNealy",
+        "tier3": "Rasmus Højgaard",
+        "tier4": "Christiaan Bezuidenhout",
+        "paid": true
+      },
+      {
+        "sweeperNo": "19",
+        "name": "David P",
+        "tier1": "Brooks Koepka",
+        "tier2": "Jordan Spieth",
+        "tier3": "Ben Griffin",
+        "tier4": "Ryo Hisatsune",
+        "paid": true
+      },
+      {
+        "sweeperNo": "20",
+        "name": "Will",
+        "tier1": "Matt Fitzpatrick",
+        "tier2": "Sepp Straka",
+        "tier3": "Kristoffer Reitan",
+        "tier4": "Daniel Berger",
+        "paid": true
+      }
+    ]
+  },
+  "open": {
+    "title": "The Open 2026",
+    "entries": [
+      {
+        "sweeperNo": "1",
+        "name": "Daniel",
+        "tier1": "Tommy Fleetwood",
+        "tier2": "Harris English",
+        "tier3": "Kristoffer Reitan",
+        "tier4": "Michael Kim",
+        "paid": true
+      },
+      {
+        "sweeperNo": "2",
+        "name": "Brad",
+        "tier1": "Xander Schauffele",
+        "tier2": "Rickie Fowler",
+        "tier3": "Jason Day",
+        "tier4": "Gary Woodland",
+        "paid": true
+      },
+      {
+        "sweeperNo": "3",
+        "name": "Jarryd",
+        "tier1": "Wyndham Clark",
+        "tier2": "Ben Griffin",
+        "tier3": "Cameron Smith",
+        "tier4": "Max Greyserman",
+        "paid": true
+      },
+      {
+        "sweeperNo": "4",
+        "name": "Gary",
+        "tier1": "Viktor Hovland",
+        "tier2": "Jordan Spieth",
+        "tier3": "Matt Wallace",
+        "tier4": "Sungjae Im",
+        "paid": true
+      },
+      {
+        "sweeperNo": "5",
+        "name": "Greg",
+        "tier1": "Ludvig Åberg",
+        "tier2": "Alex Fitzpatrick",
+        "tier3": "Jacob Bridgeman",
+        "tier4": "David Puig",
+        "paid": true
+      },
+      {
+        "sweeperNo": "6",
+        "name": "Josh P",
+        "tier1": "Scottie Scheffler",
+        "tier2": "Hideki Matsuyama",
+        "tier3": "Brian Harman",
+        "tier4": "Marco Penge",
+        "paid": true
+      },
+      {
+        "sweeperNo": "7",
+        "name": "Matt",
+        "tier1": "Robert MacIntyre",
+        "tier2": "Aaron Rai",
+        "tier3": "Tom McKibbin",
+        "tier4": "Ryo Hisatsune",
+        "paid": true
+      },
+      {
+        "sweeperNo": "8",
+        "name": "Steve",
+        "tier1": "Chris Gotterup",
+        "tier2": "Sam Burns",
+        "tier3": "Eugenio Chacarra",
+        "tier4": "Harry Hall",
+        "paid": true
+      },
+      {
+        "sweeperNo": "9",
+        "name": "Alexa",
+        "tier1": "Matt Fitzpatrick",
+        "tier2": "Patrick Cantlay",
+        "tier3": "J.T. Poston",
+        "tier4": "Thomas Detry",
+        "paid": true
+      },
+      {
+        "sweeperNo": "10",
+        "name": "Samson",
+        "tier1": "Tyrrell Hatton",
+        "tier2": "Akshay Bhatia",
+        "tier3": "Victor Perez",
+        "tier4": "Sahith Theegala",
+        "paid": true
+      },
+      {
+        "sweeperNo": "11",
+        "name": "David P",
+        "tier1": "Si Woo Kim",
+        "tier2": "Adam Scott",
+        "tier3": "Casey Jarvis",
+        "tier4": "Jake Knapp",
+        "paid": true
+      },
+      {
+        "sweeperNo": "12",
+        "name": "Ryan",
+        "tier1": "Rory McIlroy",
+        "tier2": "Nicolai Højgaard",
+        "tier3": "Jordan Smith",
+        "tier4": "Nick Taylor",
+        "paid": true
+      },
+      {
+        "sweeperNo": "13",
+        "name": "David S",
+        "tier1": "Patrick Reed",
+        "tier2": "Brooks Koepka",
+        "tier3": "Ryan Gerard",
+        "tier4": "Johnny Keefer",
+        "paid": true
+      },
+      {
+        "sweeperNo": "14",
+        "name": "Saul",
+        "tier1": "Russell Henley",
+        "tier2": "Min Woo Lee",
+        "tier3": "Alex Smalley",
+        "tier4": "Angel Ayora",
+        "paid": true
+      },
+      {
+        "sweeperNo": "15",
+        "name": "Josh J",
+        "tier1": "Shane Lowry",
+        "tier2": "J.J. Spaun",
+        "tier3": "Corey Conners",
+        "tier4": "Sepp Straka",
+        "paid": true
+      },
+      {
+        "sweeperNo": "16",
+        "name": "Maxx",
+        "tier1": "Justin Rose",
+        "tier2": "Bryson DeChambeau",
+        "tier3": "Keith Mitchell",
+        "tier4": "Michael Thorbjornsen",
+        "paid": true
+      },
+      {
+        "sweeperNo": "17",
+        "name": "Will",
+        "tier1": "Jon Rahm",
+        "tier2": "Tom Kim",
+        "tier3": "Keegan Bradley",
+        "tier4": "Eric Cole",
+        "paid": true
+      },
+      {
+        "sweeperNo": "18",
+        "name": "Rowan",
+        "tier1": "Justin Thomas",
+        "tier2": "Alex Noren",
+        "tier3": "Maverick McNealy",
+        "tier4": "Andrew Novak",
+        "paid": true
+      },
+      {
+        "sweeperNo": "19",
+        "name": "Mark",
+        "tier1": "Cameron Young",
+        "tier2": "Joaquín Niemann",
+        "tier3": "Bud Cauley",
+        "tier4": "Max Homa",
+        "paid": true
+      },
+      {
+        "sweeperNo": "20",
+        "name": "Jonti",
+        "tier1": "Collin Morikawa",
+        "tier2": "Kurt Kitayama",
+        "tier3": "Ryan Fox",
+        "tier4": "Haotong Li",
+        "paid": true
+      }
+    ]
+  }
+}

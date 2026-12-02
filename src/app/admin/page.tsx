@@ -1,92 +1,469 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useTheme } from "@/context/ThemeContext";
-import { Settings, Lock, ArrowLeft, Shuffle, RefreshCw } from "lucide-react";
+import {
+  Settings,
+  Lock,
+  ArrowLeft,
+  Shuffle,
+  RefreshCw,
+  UserPlus,
+  MessageSquare,
+  Copy,
+  Check,
+  Trash2,
+  Edit3,
+  Save,
+  X,
+  Phone,
+  LogOut,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+} from "lucide-react";
 import Link from "next/link";
-import { mockParticipants } from "@/lib/mock-data";
 import { forceRefresh } from "@/app/actions/revalidate";
 import { motion } from "framer-motion";
 
+interface Sweeper {
+  id: string;
+  name: string;
+  mobile: string;
+  email: string;
+  tier1: string;
+  tier2: string;
+  tier3: string;
+  tier4: string;
+  paid: boolean;
+}
+
+interface Golfer {
+  id: string;
+  name: string;
+  position: string;
+  score: string;
+  movement: number;
+  isCut: boolean;
+  thru: string;
+}
+
+type WhatsAppTemplate = "live" | "cut" | "unpaid" | "final";
+
+function parseScoreNum(raw: string): number {
+  const s = String(raw || "E").trim();
+  if (!s || s === "E") return 0;
+  if (s.startsWith("+")) return parseInt(s.slice(1), 10) || 0;
+  return parseInt(s, 10) || 0;
+}
+
+function formatPar(n: number): string {
+  if (n === 0) return "E";
+  return n > 0 ? `+${n}` : `${n}`;
+}
+
 export default function AdminPage() {
-  const { theme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
-  const [draftOutput, setDraftOutput] = useState<any[] | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (password === "5225") {
-      setUnlocked(true);
-    } else {
-      alert("Incorrect password");
+  const [sweepers, setSweepers] = useState<Sweeper[]>([]);
+  const [golfers, setGolfers] = useState<Golfer[]>([]);
+  const [tournamentName, setTournamentName] = useState("Golf Major");
+  const [dbSource, setDbSource] = useState<string>("");
+
+  // Add user state
+  const [newName, setNewName] = useState("");
+  const [newMobile, setNewMobile] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [savingUser, setSavingUser] = useState(false);
+
+  // Edit user state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<Partial<Sweeper>>({});
+
+  // WhatsApp generator state
+  const [waTemplate, setWaTemplate] = useState<WhatsAppTemplate>("live");
+  const [waCustomText, setWaCustomText] = useState("");
+  const [waCopied, setWaCopied] = useState(false);
+
+  // Draft state
+  const [draftOutput, setDraftOutput] = useState<
+    Array<{ sweeperNo: string; participant: string; golfers: string[] }> | null
+  >(null);
+  const [pushingDraft, setPushingDraft] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/admin/auth")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.authenticated) setUnlocked(true);
+      })
+      .finally(() => setCheckingAuth(false));
+  }, []);
+
+  const loadAllData = async () => {
+    try {
+      const [sRes, gRes] = await Promise.all([
+        fetch(`/api/sweepers?tournament=${theme}`),
+        fetch("/api/golf-data"),
+      ]);
+      const sData = await sRes.json();
+      const gData = await gRes.json();
+      if (sData.sweepers) setSweepers(sData.sweepers);
+      if (sData.source) setDbSource(sData.source);
+      if (gData.leaderboard) setGolfers(gData.leaderboard);
+      if (gData.tournamentName) setTournamentName(gData.tournamentName);
+    } catch (e) {
+      console.error(e);
     }
   };
 
-  // 4-Tier randomly allocated Golfer drafting algorithm
-  // Rules: 20 Participants. 80 Golfers Field divided into 4 Tiers of 20.
-  // Each Participant MUST manually receive EXACTLY one Tier 1, one Tier 2, one Tier 3, one Tier 4.
-  const handleDraftGeneration = () => {
-    // Generate dummy field for demonstration of logic
-    const tiers = {
-      1: Array.from({length: 20}).map((_,i) => `T1 Golfer ${i+1}`),
-      2: Array.from({length: 20}).map((_,i) => `T2 Golfer ${i+1}`),
-      3: Array.from({length: 20}).map((_,i) => `T3 Golfer ${i+1}`),
-      4: Array.from({length: 20}).map((_,i) => `T4 Golfer ${i+1}`)
-    };
+  useEffect(() => {
+    if (unlocked) {
+      loadAllData();
+    }
+  }, [unlocked, theme]);
 
-    // Fisher-Yates Shuffle
-    const shuffleArray = (array: any[]) => {
-      let currentIndex = array.length,  randomIndex;
-      while (currentIndex !== 0) {
-        randomIndex = Math.floor(Math.random() * currentIndex);
-        currentIndex--;
-        [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/admin/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ passcode: password }),
+    });
+    if (res.ok) {
+      setUnlocked(true);
+      setPassword("");
+    } else {
+      alert("Incorrect commissioner passcode");
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/admin/auth", { method: "DELETE" });
+    setUnlocked(false);
+  };
+
+  // Add Sweeper
+  const handleAddSweeper = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setSavingUser(true);
+    try {
+      const res = await fetch("/api/sweepers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          name: newName.trim(),
+          mobile: newMobile.trim(),
+          email: newEmail.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add user");
+      setNewName("");
+      setNewMobile("");
+      setNewEmail("");
+      await loadAllData();
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  // Start Editing
+  const startEdit = (s: Sweeper) => {
+    setEditingId(s.id);
+    setEditForm({ ...s });
+  };
+
+  const saveEdit = async () => {
+    if (!editingId) return;
+    try {
+      const res = await fetch("/api/sweepers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          sweeperId: editingId,
+          name: editForm.name,
+          mobile: editForm.mobile,
+          email: editForm.email,
+          tier1: editForm.tier1,
+          tier2: editForm.tier2,
+          tier3: editForm.tier3,
+          tier4: editForm.tier4,
+          paid: editForm.paid,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Update failed");
+      setEditingId(null);
+      await loadAllData();
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const togglePaidQuick = async (s: Sweeper) => {
+    try {
+      const res = await fetch("/api/sweepers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          sweeperId: s.id,
+          paid: !s.paid,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Toggle failed");
+      setSweepers((prev) => prev.map((x) => (x.id === s.id ? { ...x, paid: !x.paid } : x)));
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleDeleteSweeper = async (s: Sweeper) => {
+    if (!confirm(`Remove ${s.name} (#${s.id}) from ${theme}?`)) return;
+    try {
+      const res = await fetch(`/api/sweepers?tournament=${theme}&sweeperId=${s.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        throw new Error(d.error || "Delete failed");
       }
-      return array;
+      await loadAllData();
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  // Dynamic WhatsApp Update Builder
+  const generatedWhatsAppText = useMemo(() => {
+    const findOwner = (gName: string) => {
+      const clean = gName.trim().toLowerCase();
+      const s = sweepers.find(
+        (x) =>
+          x.tier1.trim().toLowerCase() === clean ||
+          x.tier2.trim().toLowerCase() === clean ||
+          x.tier3.trim().toLowerCase() === clean ||
+          x.tier4.trim().toLowerCase() === clean
+      );
+      return s ? s.name : "Unowned";
     };
 
-    const shuffledT1 = shuffleArray([...tiers[1]]);
-    const shuffledT2 = shuffleArray([...tiers[2]]);
-    const shuffledT3 = shuffleArray([...tiers[3]]);
-    const shuffledT4 = shuffleArray([...tiers[4]]);
-
-    const newDraft = mockParticipants.map((p, index) => {
-      return {
-        participant: p.name,
-        golfers: [
-          shuffledT1[index],
-          shuffledT2[index],
-          shuffledT3[index],
-          shuffledT4[index]
-        ]
-      };
+    const topGolfers = golfers.slice(0, 3).map((g) => {
+      const owner = findOwner(g.name);
+      return `• ${g.position} ${g.name} (${g.score}, ${g.thru || "-"}) — *${owner}*`;
     });
 
-    setDraftOutput(newDraft);
+    const teamStandings = sweepers
+      .map((s) => {
+        const picks = [s.tier1, s.tier2, s.tier3, s.tier4].filter(Boolean);
+        let total = 0;
+        let cuts = 0;
+        for (const p of picks) {
+          const g = golfers.find((x) => x.name.trim().toLowerCase() === p.trim().toLowerCase());
+          if (g) {
+            const val = parseScoreNum(g.score);
+            if (g.isCut) {
+              cuts++;
+              total += val * 2;
+            } else {
+              total += val;
+            }
+          }
+        }
+        return { name: s.name, total, cuts };
+      })
+      .sort((a, b) => a.total - b.total);
+
+    const topTeams = teamStandings
+      .slice(0, 3)
+      .map((t, i) => `${i + 1}. *${t.name}* (${formatPar(t.total)}${t.cuts > 0 ? `, ${t.cuts} CUT` : ""})`);
+
+    const biggestMover = [...golfers].sort((a, b) => (b.movement || 0) - (a.movement || 0))[0];
+    const cutList = sweepers.filter((s) =>
+      [s.tier1, s.tier2, s.tier3, s.tier4].some((p) => {
+        const g = golfers.find((x) => x.name.trim().toLowerCase() === p.trim().toLowerCase());
+        return g?.isCut;
+      })
+    );
+    const unpaidList = sweepers.filter((s) => !s.paid);
+
+    const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://swingstakes.vercel.app";
+
+    if (waTemplate === "live") {
+      return [
+        `⛳ *SWINGSTAKES LIVE PULSE — ${tournamentName}*`,
+        ``,
+        `🏆 *Individual Top 3:*`,
+        ...(topGolfers.length ? topGolfers : ["• Waiting for tee-off..."]),
+        ``,
+        `👥 *Team Leaderboard:*`,
+        ...(topTeams.length ? topTeams : ["• Draft pending"]),
+        ...(biggestMover && biggestMover.movement > 0
+          ? [``, `📈 *Charger:* ${biggestMover.name} (↑${biggestMover.movement}, owned by *${findOwner(biggestMover.name)}*)`]
+          : []),
+        ``,
+        `📊 Live scores: ${siteUrl}`,
+      ].join("\n");
+    }
+
+    if (waTemplate === "cut") {
+      return [
+        `✂️ *CUT LINE CARNAGE — ${tournamentName}*`,
+        ``,
+        cutList.length > 0
+          ? `⚠️ *Teams hit with a Missed Cut (2x penalty):*\n${cutList.map((c) => `• ${c.name}`).join("\n")}`
+          : `✅ Nobody has missed the cut yet — everyone still alive!`,
+        ``,
+        `🏆 *Current Team Pace:*`,
+        ...topTeams,
+        ``,
+        `Check full damage: ${siteUrl}`,
+      ].join("\n");
+    }
+
+    if (waTemplate === "unpaid") {
+      return [
+        `💸 *SWINGSTAKES ENTRY FEE ROLL CALL ($30)*`,
+        ``,
+        unpaidList.length > 0
+          ? `Still waiting on:\n${unpaidList.map((u) => `• ${u.name}`).join("\n")}\n\nPay in 10 seconds with Apple Pay / Card via Stripe:\n👉 ${siteUrl}/join`
+          : `🎉 Everyone is PAID UP! Total Pot: $${sweepers.length * 30}`,
+      ].join("\n");
+    }
+
+    // final
+    return [
+      `🏆 *FINAL RESULTS — ${tournamentName}*`,
+      ``,
+      `🥇 *Individual Standings:*`,
+      ...topGolfers,
+      ``,
+      `👥 *Lowest Team Totals:*`,
+      ...topTeams,
+      ``,
+      `💰 Check payouts & Hall of Fame: ${siteUrl}`,
+    ].join("\n");
+  }, [waTemplate, golfers, sweepers, tournamentName]);
+
+  useEffect(() => {
+    setWaCustomText(generatedWhatsAppText);
+  }, [generatedWhatsAppText]);
+
+  const copyWhatsApp = () => {
+    navigator.clipboard.writeText(waCustomText);
+    setWaCopied(true);
+    setTimeout(() => setWaCopied(false), 2000);
   };
+
+  // Real 4-Tier Draft Generator from live ESPN field
+  const handleDraftGeneration = () => {
+    const count = sweepers.length;
+    if (count === 0) {
+      alert("No sweepers registered in this tournament yet.");
+      return;
+    }
+
+    const poolNames =
+      golfers.length >= count * 4
+        ? golfers.map((g) => g.name)
+        : Array.from({ length: count * 4 }).map((_, i) => `Golfer #${i + 1}`);
+
+    const t1 = poolNames.slice(0, count);
+    const t2 = poolNames.slice(count, count * 2);
+    const t3 = poolNames.slice(count * 2, count * 3);
+    const t4 = poolNames.slice(count * 3, count * 4);
+
+    const shuffle = (arr: string[]) => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
+
+    const s1 = shuffle(t1);
+    const s2 = shuffle(t2);
+    const s3 = shuffle(t3);
+    const s4 = shuffle(t4);
+
+    const generated = sweepers.map((s, idx) => ({
+      sweeperNo: s.id,
+      participant: s.name,
+      golfers: [s1[idx], s2[idx], s3[idx], s4[idx]],
+    }));
+
+    setDraftOutput(generated);
+  };
+
+  const handlePushDraft = async () => {
+    if (!draftOutput) return;
+    setPushingDraft(true);
+    try {
+      const res = await fetch("/api/admin/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          allocations: draftOutput.map((d) => ({
+            sweeperNo: d.sweeperNo,
+            tier1: d.golfers[0],
+            tier2: d.golfers[1],
+            tier3: d.golfers[2],
+            tier4: d.golfers[3],
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save draft");
+      alert("Draft saved to Postgres database!");
+      setDraftOutput(null);
+      await loadAllData();
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setPushingDraft(false);
+    }
+  };
+
+  if (checkingAuth) {
+    return <div className="min-h-screen flex items-center justify-center animate-pulse">Checking session...</div>;
+  }
 
   if (!unlocked) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 relative">
-        <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 flex items-center justify-center opacity-10">
-          <div className="w-[80vw] h-[80vw] bg-[var(--primary)] rounded-full blur-[120px] mix-blend-screen" />
-        </div>
-        <form onSubmit={handleLogin} className="glass-panel p-8 rounded-2xl max-w-sm w-full relative z-10 space-y-6 text-center border border-[var(--border)]">
+        <form
+          onSubmit={handleLogin}
+          className="glass-panel p-8 rounded-2xl max-w-sm w-full relative z-10 space-y-6 text-center border border-[var(--border)]"
+        >
           <Lock className="w-12 h-12 mx-auto text-[var(--primary)]" />
-          <h2 className="text-2xl font-black uppercase tracking-wider">Admin Area</h2>
-          <p className="opacity-60 text-sm">Enter the commissioner password.</p>
-          <input 
-            type="password" 
+          <h2 className="text-2xl font-black uppercase tracking-wider">Commissioner Login</h2>
+          <p className="opacity-60 text-sm">Verified securely on the server.</p>
+          <input
+            type="password"
             value={password}
-            onChange={e => setPassword(e.target.value)}
+            onChange={(e) => setPassword(e.target.value)}
             className="w-full bg-black/20 border border-[var(--border)] rounded px-4 py-3 outline-none focus:border-[var(--primary)] text-center transition-colors font-medium"
-            placeholder="..."
+            placeholder="Passcode"
           />
-          <button type="submit" className="w-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold py-3 rounded hover:opacity-90 transition-opacity uppercase tracking-widest text-sm">
+          <button
+            type="submit"
+            className="w-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold py-3 rounded hover:opacity-90 transition-opacity uppercase tracking-widest text-sm"
+          >
             Unlock
           </button>
-          <Link href="/" className="inline-block mt-4 text-xs opacity-60 hover:opacity-100 flex items-center justify-center gap-1">
+          <Link href="/" className="inline-flex items-center justify-center gap-1 mt-4 text-xs opacity-60 hover:opacity-100">
             <ArrowLeft className="w-3 h-3" /> Back to Dashboard
           </Link>
         </form>
@@ -95,110 +472,342 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen relative overflow-hidden flex flex-col p-6 max-w-5xl mx-auto space-y-12 pb-24">
-      <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 flex items-center justify-center opacity-5">
-        <div className="w-[80vw] h-[80vw] bg-[var(--primary)] rounded-full blur-[120px] mix-blend-screen" />
-      </div>
-
-      <header className="relative z-10 mt-8 flex justify-between items-center bg-black/20 p-6 rounded-2xl border border-[var(--border)]">
+    <div className="min-h-screen relative overflow-hidden flex flex-col p-4 md:p-6 max-w-6xl mx-auto space-y-8 pb-24">
+      <header className="relative z-10 mt-4 flex flex-wrap gap-4 justify-between items-center bg-black/20 p-6 rounded-2xl border border-[var(--border)]">
         <div>
-          <h1 className="text-3xl font-black uppercase tracking-widest text-[var(--primary)] flex items-center gap-3">
+          <h1 className="text-2xl md:text-3xl font-black uppercase tracking-widest text-[var(--primary)] flex items-center gap-3">
             <Settings /> Commissioner Panel
           </h1>
-          <p className="opacity-60 text-sm mt-1">Manage sweeps, runs, rules and overrides.</p>
+          <p className="opacity-60 text-xs md:text-sm mt-1">
+            Database: <span className="font-mono uppercase text-[var(--primary)]">{dbSource || "connecting"}</span> •{" "}
+            {sweepers.length} sweepers in {theme}
+          </p>
         </div>
-        <Link href="/" className="px-4 py-2 bg-black/20 border border-[var(--border)] rounded-lg hover:bg-white/5 transition-colors flex gap-2 items-center text-sm font-semibold">
-          <ArrowLeft className="w-4 h-4" /> Exit
-        </Link>
+
+        <div className="flex items-center gap-3 flex-wrap">
+          <select
+            className="bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm outline-none cursor-pointer"
+            value={theme}
+            onChange={(e: any) => setTheme(e.target.value)}
+          >
+            <option value="masters">The Masters</option>
+            <option value="pga">PGA Championship</option>
+            <option value="usopen">US Open</option>
+            <option value="open">The Open</option>
+          </select>
+          <Link
+            href="/"
+            className="px-4 py-2 bg-black/20 border border-[var(--border)] rounded-lg hover:bg-white/5 transition-colors flex gap-2 items-center text-sm font-semibold"
+          >
+            <ArrowLeft className="w-4 h-4" /> Leaderboard
+          </Link>
+          <button
+            onClick={handleLogout}
+            className="px-3 py-2 bg-red-500/10 border border-red-500/30 text-red-300 rounded-lg hover:bg-red-500/20 flex items-center gap-1.5 text-sm"
+          >
+            <LogOut className="w-4 h-4" /> Lock
+          </button>
+        </div>
       </header>
 
-      <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* Tier Auto-Draft Box */}
-        <section className="glass-panel p-6 rounded-2xl border border-[var(--border)]">
-          <h2 className="text-xl font-bold mb-4 flex items-center gap-2 border-b border-[var(--border)] pb-4">
-            <Shuffle className="text-[var(--primary)]" /> Trigger Auto-Draft
+      {/* Dynamic WhatsApp Update Generator */}
+      <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
+          <div>
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <MessageSquare className="text-green-400" /> Dynamic WhatsApp Course Updates
+            </h2>
+            <p className="text-xs opacity-60 mt-1">
+              Auto-generated from live ESPN scores, cut lines, and Stripe payment status.
+            </p>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {(
+              [
+                { id: "live", label: "Live Pulse" },
+                { id: "cut", label: "Cut Drama" },
+                { id: "unpaid", label: "Unpaid Chase" },
+                { id: "final", label: "Final Wrap" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setWaTemplate(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  waTemplate === tab.id
+                    ? "bg-green-500 text-black"
+                    : "bg-black/30 border border-[var(--border)] hover:bg-white/5"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <textarea
+          rows={8}
+          value={waCustomText}
+          onChange={(e) => setWaCustomText(e.target.value)}
+          className="w-full bg-black/30 border border-[var(--border)] rounded-xl p-4 text-sm font-mono outline-none focus:border-green-400"
+        />
+
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={copyWhatsApp}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-green-500 hover:bg-green-400 text-black font-bold text-sm transition-colors"
+          >
+            {waCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            {waCopied ? "Copied to Clipboard!" : "Copy Update Text"}
+          </button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(waCustomText)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-black/30 border border-[var(--border)] hover:bg-white/10 font-bold text-sm transition-colors"
+          >
+            <ExternalLink className="w-4 h-4" /> Open in WhatsApp
+          </a>
+        </div>
+      </section>
+
+      {/* Manage Sweepers & Mobile Contacts */}
+      <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] space-y-6">
+        <div className="border-b border-[var(--border)] pb-4">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <UserPlus className="text-[var(--primary)]" /> Manage Users & Contacts ({sweepers.length})
           </h2>
-          <p className="text-sm opacity-70 mb-6 leading-relaxed">
-            This module applies the strict 4-tier randomization rule. Provide the field (synced via Google Sheets) and click calculate to allocate exactly ONE golfer from each tier to all 20 participants.
+          <p className="text-xs opacity-60 mt-1">
+            Add new players, update mobile numbers for WhatsApp, edit golfer tiers, or toggle Paid status.
           </p>
-          <button 
+        </div>
+
+        <form onSubmit={handleAddSweeper} className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-black/20 p-4 rounded-xl border border-[var(--border)]">
+          <input
+            type="text"
+            required
+            placeholder="Name *"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            className="bg-black/30 border border-[var(--border)] rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+          />
+          <input
+            type="tel"
+            placeholder="Mobile (e.g. 0412...)"
+            value={newMobile}
+            onChange={(e) => setNewMobile(e.target.value)}
+            className="bg-black/30 border border-[var(--border)] rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+          />
+          <input
+            type="email"
+            placeholder="Email (optional)"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            className="bg-black/30 border border-[var(--border)] rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+          />
+          <button
+            type="submit"
+            disabled={savingUser}
+            className="bg-[var(--primary)] text-[var(--primary-foreground)] font-bold rounded-lg px-4 py-2 text-sm hover:opacity-90 disabled:opacity-50"
+          >
+            {savingUser ? "Adding..." : "+ Add User"}
+          </button>
+        </form>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm border-collapse min-w-[700px]">
+            <thead>
+              <tr className="bg-black/20 text-xs uppercase tracking-wider opacity-70">
+                <th className="p-3">#</th>
+                <th className="p-3">Name</th>
+                <th className="p-3">Mobile</th>
+                <th className="p-3">T1 – T4 Golfers</th>
+                <th className="p-3 text-center">Paid</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {sweepers.map((s) => {
+                const isEditing = editingId === s.id;
+                const cleanPhone = (s.mobile || "").replace(/[^0-9+]/g, "");
+                return (
+                  <tr key={s.id} className="hover:bg-white/5">
+                    <td className="p-3 font-mono opacity-60">{s.id}</td>
+                    <td className="p-3 font-semibold">
+                      {isEditing ? (
+                        <div className="space-y-1">
+                          <input
+                            value={editForm.name || ""}
+                            onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                            className="w-full bg-black/40 border border-[var(--border)] rounded px-2 py-1 text-xs"
+                          />
+                          <input
+                            value={editForm.email || ""}
+                            placeholder="Email"
+                            onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                            className="w-full bg-black/40 border border-[var(--border)] rounded px-2 py-1 text-xs"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <div>{s.name}</div>
+                          {s.email && <div className="text-[11px] opacity-50">{s.email}</div>}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      {isEditing ? (
+                        <input
+                          value={editForm.mobile || ""}
+                          placeholder="04..."
+                          onChange={(e) => setEditForm({ ...editForm, mobile: e.target.value })}
+                          className="w-32 bg-black/40 border border-[var(--border)] rounded px-2 py-1 text-xs"
+                        />
+                      ) : cleanPhone ? (
+                        <a
+                          href={`https://wa.me/${cleanPhone.startsWith("0") ? "61" + cleanPhone.slice(1) : cleanPhone}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-green-400 hover:underline text-xs"
+                        >
+                          <Phone className="w-3 h-3" /> {s.mobile}
+                        </a>
+                      ) : (
+                        <span className="opacity-30 text-xs">No mobile</span>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      {isEditing ? (
+                        <div className="grid grid-cols-2 gap-1">
+                          {(["tier1", "tier2", "tier3", "tier4"] as const).map((t) => (
+                            <input
+                              key={t}
+                              value={(editForm[t] as string) || ""}
+                              placeholder={t.toUpperCase()}
+                              onChange={(e) => setEditForm({ ...editForm, [t]: e.target.value })}
+                              className="bg-black/40 border border-[var(--border)] rounded px-2 py-1 text-xs"
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-xs opacity-80">
+                          {[s.tier1, s.tier2, s.tier3, s.tier4].filter(Boolean).join(" • ") || (
+                            <span className="opacity-40 italic">Unassigned</span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3 text-center">
+                      <button onClick={() => togglePaidQuick(s)} title="Toggle Paid">
+                        {s.paid ? (
+                          <CheckCircle2 className="w-5 h-5 text-[var(--primary)] mx-auto" />
+                        ) : (
+                          <Circle className="w-5 h-5 opacity-30 mx-auto" />
+                        )}
+                      </button>
+                    </td>
+                    <td className="p-3 text-right">
+                      {isEditing ? (
+                        <div className="flex justify-end gap-2">
+                          <button onClick={saveEdit} className="p-1.5 bg-green-500/20 text-green-300 rounded hover:bg-green-500/30">
+                            <Save className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => setEditingId(null)} className="p-1.5 bg-white/10 rounded hover:bg-white/20">
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex justify-end gap-2">
+                          <button onClick={() => startEdit(s)} className="p-1.5 bg-white/5 rounded hover:bg-white/15">
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => handleDeleteSweeper(s)} className="p-1.5 bg-red-500/10 text-red-400 rounded hover:bg-red-500/20">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Auto-Draft & Cache Tools */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] flex flex-col justify-between">
+          <div>
+            <h2 className="text-xl font-bold mb-3 flex items-center gap-2 border-b border-[var(--border)] pb-3">
+              <Shuffle className="text-[var(--primary)]" /> 4-Tier Auto-Draft
+            </h2>
+            <p className="text-sm opacity-70 mb-6">
+              Randomly assigns 1 golfer from each tier (from the live ESPN field of {golfers.length} players) across all {sweepers.length} registered sweepers.
+            </p>
+          </div>
+          <button
             onClick={handleDraftGeneration}
-            className="w-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold uppercase tracking-widest text-sm py-4 rounded-xl hover:scale-[1.02] transition-transform shadow-lg shadow-[var(--primary)]/20"
+            className="w-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold uppercase tracking-widest text-sm py-3.5 rounded-xl hover:opacity-90"
           >
             Run Draft Randomizer
           </button>
         </section>
 
-        {/* Database Config */}
-        <section className="glass-panel p-6 rounded-2xl border border-[var(--border)]">
-          <h2 className="text-xl font-bold mb-4 border-b border-[var(--border)] pb-4">Google Sheet Syncer</h2>
-          <div className="space-y-4">
-            <div>
-              <label className="text-xs uppercase tracking-widest opacity-50 block mb-1">Sheet ID</label>
-              <input type="text" readOnly placeholder="Managed via .env.local" className="w-full bg-black/20 border border-[var(--border)] rounded p-2 text-sm" />
-            </div>
-            <div>
-              <label className="text-xs uppercase tracking-widest opacity-50 block mb-1">Force Sync Tiers</label>
-              <button 
-                onClick={async () => {
-                  try {
-                    await fetch(`/api/sweepers?tournament=${theme}`);
-                    alert("Sheet Data Pulled Successfully.");
-                  } catch(e: any) {
-                    alert("Backend sync failed. Check server console.");
-                  }
-                }}
-                className="px-4 py-2 border border-[var(--border)] bg-black/20 hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] transition-colors rounded text-sm w-full font-bold mb-4"
-              >
-                Pull Tiers Tab
-              </button>
-            </div>
+        <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] flex flex-col justify-between">
+          <div>
+            <h2 className="text-xl font-bold mb-3 flex items-center gap-2 border-b border-[var(--border)] pb-3">
+              <RefreshCw className="text-[var(--primary)]" /> Force Data Refresh
+            </h2>
+            <p className="text-sm opacity-70 mb-6">
+              Bust Next.js server cache to immediately sync fresh ESPN leaderboard data and Postgres entries.
+            </p>
           </div>
-        </section>
-
-        {/* Cache Busting */}
-        <section className="glass-panel p-6 rounded-2xl border border-[var(--border)] col-span-1 md:col-span-2">
-          <div className="flex justify-between items-center bg-black/20 p-6 rounded-xl border border-[var(--border)]">
-            <div>
-              <h2 className="text-xl font-bold flex items-center gap-2">
-                <RefreshCw className="text-[var(--primary)]" /> Force Data Refresh
-              </h2>
-              <p className="text-sm opacity-70 mt-1 max-w-lg">
-                Manually bust the Next.js API caching layer. This instantly tells the server to completely re-fetch the live ESPN payload and Sheets data without waiting for the automated 60s hook.
-              </p>
-            </div>
-            <button 
-              onClick={async () => {
-                await forceRefresh();
-                alert("Cache Revalidated Successfully! Live Leaderboard updated.");
-              }}
-              className="px-6 py-3 bg-[var(--primary)] text-[var(--primary-foreground)] font-bold rounded-lg hover:scale-[1.05] transition-all shadow-lg"
-            >
-              Flush Cache
-            </button>
-          </div>
+          <button
+            onClick={async () => {
+              await forceRefresh();
+              await loadAllData();
+              alert("Cache Revalidated & Data Reloaded!");
+            }}
+            className="w-full px-6 py-3.5 bg-black/30 border border-[var(--border)] hover:bg-white/10 font-bold rounded-xl uppercase tracking-widest text-sm"
+          >
+            Flush Cache & Reload
+          </button>
         </section>
       </div>
 
       {draftOutput && (
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="relative z-10 glass-panel p-6 rounded-2xl border border-[var(--border)]">
-          <h3 className="text-lg font-bold mb-4 uppercase tracking-widest">Draft Output Result</h3>
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-panel p-6 rounded-2xl border border-[var(--border)]"
+        >
+          <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
+            <h3 className="text-lg font-bold uppercase tracking-widest">Draft Preview ({theme})</h3>
+            <button
+              onClick={handlePushDraft}
+              disabled={pushingDraft}
+              className="px-6 py-2.5 bg-green-500 text-black font-bold rounded-lg hover:bg-green-400 disabled:opacity-50"
+            >
+              {pushingDraft ? "Saving..." : "Save Draft to Database"}
+            </button>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {draftOutput.map((d, i) => (
-              <div key={i} className="bg-black/20 border border-[var(--border)] p-4 rounded-lg">
-                <p className="font-bold border-b border-[var(--border)] pb-2 mb-2 text-[var(--primary)]">{d.participant}</p>
+            {draftOutput.map((d) => (
+              <div key={d.sweeperNo} className="bg-black/20 border border-[var(--border)] p-4 rounded-lg">
+                <p className="font-bold border-b border-[var(--border)] pb-2 mb-2 text-[var(--primary)]">
+                  #{d.sweeperNo} {d.participant}
+                </p>
                 <ul className="text-sm space-y-1 opacity-80 list-disc list-inside">
-                  {d.golfers.map((g: string, j: number) => (
+                  {d.golfers.map((g, j) => (
                     <li key={j}>{g}</li>
                   ))}
                 </ul>
               </div>
             ))}
           </div>
-          <button className="mt-8 px-6 py-2 bg-[var(--primary)] text-[var(--primary-foreground)] font-bold rounded hover:opacity-90 transition-opacity">Push Draft to Sheets</button>
         </motion.div>
       )}
-
     </div>
   );
 }

@@ -1,45 +1,112 @@
 import { NextResponse } from 'next/server';
-import { getTournamentData, updatePaidStatus } from '@/lib/sheets';
+import {
+  deleteSweeperEntry,
+  getSweepersByTournament,
+  registerSweeperEntry,
+  updateSweeperEntry,
+} from '@/lib/db';
+import { isAdminAuthenticated } from '@/lib/auth';
 import { formatAEST } from '@/lib/time';
 
-export const dynamic = 'force-dynamic'; // Aggressive cache busting
+export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const context = searchParams.get('tournament') || 'masters';
-    
-    console.log(`[API /sweepers] Fetching GET request with tournament context: ${context}`);
-    const sweepers = await getTournamentData(context);
-    console.log(`[API /sweepers] Returning ${sweepers.length} sweepers array length back to client.`);
-    
+    const context = searchParams.get('tournament') || 'open';
+
+    const { sweepers, source } = await getSweepersByTournament(context);
+
     return NextResponse.json({
       sweepers,
+      source,
       lastSynced: formatAEST(new Date()),
     });
   } catch (error: any) {
-    console.error(`[API /sweepers] FATAL EXCEPTION CAUGHT:`, error.message);
+    console.error('[API /sweepers] GET error:', error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
+// Public User Registration (Join Sweep)
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { context, sweeperId, isPaid, passcode } = body;
+    const { tournamentSlug, name, mobile, email } = body;
 
-    if (!context || !sweeperId || typeof isPaid !== 'boolean' || !passcode) {
-      return NextResponse.json({ error: 'Missing parameters' }, { status: 400 });
+    if (!tournamentSlug || !name || !String(name).trim()) {
+      return NextResponse.json({ error: 'Name and tournament are required.' }, { status: 400 });
     }
 
-    await updatePaidStatus(context, String(sweeperId), isPaid, passcode);
+    const sweeper = await registerSweeperEntry({
+      tournamentSlug: String(tournamentSlug),
+      name: String(name),
+      mobile: String(mobile || ''),
+      email: String(email || ''),
+    });
 
-    return NextResponse.json({ success: true, message: 'Status updated' });
-  } catch (err: any) {
-    if (err.message === 'Unauthorized') {
-      return NextResponse.json({ error: 'Invalid Passcode. You must be Admin.' }, { status: 403 });
+    return NextResponse.json({ success: true, sweeper });
+  } catch (error: any) {
+    console.error('[API /sweepers] POST error:', error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// Admin Update (Edit User, Tiers, Paid Status)
+export async function PATCH(request: Request) {
+  try {
+    const isAdmin = await isAdminAuthenticated();
+    if (!isAdmin) {
+      return NextResponse.json({ error: 'Unauthorized. Admin login required.' }, { status: 403 });
     }
-    return NextResponse.json({ error: err.message }, { status: 500 });
+
+    const body = await request.json();
+    const { tournamentSlug, sweeperId, name, mobile, email, tier1, tier2, tier3, tier4, paid } = body;
+
+    if (!tournamentSlug || !sweeperId) {
+      return NextResponse.json({ error: 'Missing tournamentSlug or sweeperId' }, { status: 400 });
+    }
+
+    await updateSweeperEntry({
+      tournamentSlug: String(tournamentSlug),
+      sweeperNo: String(sweeperId),
+      name,
+      mobile,
+      email,
+      tier1,
+      tier2,
+      tier3,
+      tier4,
+      paid,
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('[API /sweepers] PATCH error:', error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// Admin Delete Sweeper Entry
+export async function DELETE(request: Request) {
+  try {
+    const isAdmin = await isAdminAuthenticated();
+    if (!isAdmin) {
+      return NextResponse.json({ error: 'Unauthorized. Admin login required.' }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const tournamentSlug = searchParams.get('tournament');
+    const sweeperId = searchParams.get('sweeperId');
+
+    if (!tournamentSlug || !sweeperId) {
+      return NextResponse.json({ error: 'Missing tournament or sweeperId' }, { status: 400 });
+    }
+
+    await deleteSweeperEntry(tournamentSlug, sweeperId);
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

@@ -1,0 +1,44 @@
+import { NextResponse } from 'next/server';
+import Stripe from 'stripe';
+import { markPaidByStripe } from '@/lib/db';
+
+export async function POST(request: Request) {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+  if (!secretKey || !webhookSecret) {
+    return NextResponse.json({ error: 'Stripe webhook not configured' }, { status: 500 });
+  }
+
+  const stripe = new Stripe(secretKey);
+  const sig = request.headers.get('stripe-signature');
+  if (!sig) {
+    return NextResponse.json({ error: 'Missing stripe-signature header' }, { status: 400 });
+  }
+
+  let event: Stripe.Event;
+  try {
+    const rawBody = await request.text();
+    event = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
+  } catch (err: any) {
+    console.error('[Stripe Webhook] Signature verification failed:', err.message);
+    return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 });
+  }
+
+  if (event.type === 'checkout.session.completed') {
+    const session = event.data.object as Stripe.Checkout.Session;
+    const { tournamentSlug, sweeperNo } = session.metadata || {};
+
+    if (tournamentSlug && sweeperNo) {
+      await markPaidByStripe({
+        tournamentSlug,
+        sweeperNo,
+        sessionId: session.id,
+        paymentIntent: typeof session.payment_intent === 'string' ? session.payment_intent : undefined,
+      });
+      console.log(`[Stripe Webhook] Marked Sweeper #${sweeperNo} (${tournamentSlug}) as PAID.`);
+    }
+  }
+
+  return NextResponse.json({ received: true });
+}
