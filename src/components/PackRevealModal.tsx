@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Play, Sparkles, ChevronRight, Trophy, ExternalLink, RotateCcw } from "lucide-react";
+import { getPlayerProfile } from "@/lib/player-profiles";
 
 interface PackRevealProps {
   open: boolean;
@@ -281,6 +282,20 @@ export function PackRevealModal({ open, onClose, sweeperName, tiers, videoLinks 
                 <h3 className="text-2xl md:text-3xl font-black tracking-tight text-white">
                   {currentCard.golferName || "Pending Draft"}
                 </h3>
+
+                {(() => {
+                  const prof = getPlayerProfile(currentCard.golferName);
+                  return (
+                    <div className="mt-3 text-left bg-black/35 rounded-2xl p-3 border border-white/10 space-y-1.5 text-[11px]">
+                      <div className="flex justify-between">
+                        <span className="opacity-60">Age: <strong>{prof.age ?? "Tour Pro"}</strong></span>
+                        <span className="text-yellow-300 font-bold truncate ml-2">{prof.proWins}</span>
+                      </div>
+                      <p className="opacity-85"><strong className="opacity-60">Major / Big Form:</strong> {prof.bigFinishes}</p>
+                      <p className="italic text-amber-200/90">&ldquo;{prof.funFact}&rdquo;</p>
+                    </div>
+                  );
+                })()}
 
                 <div className="mt-4 pt-3 border-t border-white/15 flex justify-around text-xs">
                   <div>

@@ -576,6 +576,62 @@ export default function AdminPage() {
             <ExternalLink className="w-4 h-4" /> Open in WhatsApp
           </a>
         </div>
+
+        {/* Personalized Direct Phone Alerts (SMS / WhatsApp) */}
+        <div className="pt-4 border-t border-[var(--border)] space-y-3">
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--primary)] flex items-center gap-2">
+              <Phone className="w-4 h-4" /> Direct Phone Alerts (Key Moments & End-of-Round)
+            </h3>
+            <p className="text-xs opacity-60">
+              1-tap personalized SMS or WhatsApp alert for each player&apos;s live squad & individual position.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
+            {sweepers
+              .filter((s) => (s.mobile || "").trim())
+              .map((s) => {
+                const cleanPhone = s.mobile.replace(/[^0-9+]/g, "");
+                const intlPhone = cleanPhone.startsWith("0") ? "61" + cleanPhone.slice(1) : cleanPhone.replace("+", "");
+                const picks = [s.tier1, s.tier2, s.tier3, s.tier4].filter(Boolean);
+                const liveSummary = picks
+                  .map((p) => {
+                    const g = golfers.find((x) => x.name.toLowerCase() === p.toLowerCase());
+                    return g ? `${g.name} (${g.score}, ${g.position})` : p;
+                  })
+                  .join(", ");
+                const alertMsg = `⛳ Hey ${s.name}! ${tournamentName} Update:\nYour Squad: ${liveSummary || "Draft pending"}\nLive Leaderboard: ${typeof window !== "undefined" ? window.location.origin : "https://swingstakes.vercel.app"}`;
+
+                return (
+                  <div key={s.id} className="bg-black/30 border border-[var(--border)] rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">{s.name}</div>
+                      <div className="opacity-50 text-[11px]">{s.mobile}</div>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <a
+                        href={`sms:${cleanPhone}?body=${encodeURIComponent(alertMsg)}`}
+                        className="px-2.5 py-1.5 rounded-lg bg-blue-500/20 text-blue-300 hover:bg-blue-500/30 font-bold"
+                      >
+                        SMS
+                      </a>
+                      <a
+                        href={`https://wa.me/${intlPhone}?text=${encodeURIComponent(alertMsg)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1.5 rounded-lg bg-green-500/20 text-green-300 hover:bg-green-500/30 font-bold"
+                      >
+                        WA
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            {sweepers.filter((s) => (s.mobile || "").trim()).length === 0 && (
+              <p className="text-xs opacity-50 col-span-full">Add mobile numbers to sweepers below (or via /join) to enable 1-tap phone alerts.</p>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Manage Sweepers & Mobile Contacts */}

@@ -72,6 +72,7 @@ function JoinPortalContent() {
   const [copiedCard, setCopiedCard] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
   const [videoLinks, setVideoLinks] = useState<Record<string, string>>({});
+  const [bundleCount, setBundleCount] = useState<1 | 2 | 4>(1);
 
   useEffect(() => {
     if (
@@ -162,6 +163,7 @@ function JoinPortalContent() {
           sweeperNo: sweeper.id,
           sweeperName: sweeper.name,
           email: sweeper.email,
+          bundleCount,
         }),
       });
       const data = await res.json();
@@ -392,6 +394,33 @@ function JoinPortalContent() {
                 </div>
               </div>
 
+              {!activeSweeper.paid && (
+                <div className="bg-black/25 border border-[var(--border)] rounded-xl p-3 space-y-2">
+                  <p className="text-[10px] uppercase tracking-wider opacity-60 font-bold">Choose Tournament Pass (Includes Stripe Fee)</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { count: 1 as const, label: "This Event", price: "$32" },
+                      { count: 2 as const, label: "2 Majors", price: "$64" },
+                      { count: 4 as const, label: "2027 All 4 Majors", price: "$128" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.count}
+                        type="button"
+                        onClick={() => setBundleCount(opt.count)}
+                        className={`p-2 rounded-lg border text-center transition-all ${
+                          bundleCount === opt.count
+                            ? "bg-[var(--primary)]/20 border-[var(--primary)] text-[var(--primary)]"
+                            : "bg-black/20 border-[var(--border)] opacity-70 hover:opacity-100"
+                        }`}
+                      >
+                        <div className="text-xs font-black">{opt.price}</div>
+                        <div className="text-[10px] leading-tight">{opt.label}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   onClick={() => setRevealOpen(true)}
@@ -406,7 +435,7 @@ function JoinPortalContent() {
                     className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-xl text-sm transition-colors disabled:opacity-50"
                   >
                     <CreditCard className="w-4 h-4" />
-                    {paying ? "Redirecting to Stripe..." : "Pay $30 via Stripe"}
+                    {paying ? "Redirecting..." : `Pay $${bundleCount * 32} via Stripe`}
                   </button>
                 )}
                 <button

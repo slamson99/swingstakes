@@ -12,7 +12,7 @@ function getStripe(): Stripe {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { tournamentSlug, sweeperNo, sweeperName, sweeperNos, sweeperNames, email } = body;
+    const { tournamentSlug, sweeperNo, sweeperName, sweeperNos, sweeperNames, email, bundleCount } = body;
 
     const nos: string[] = Array.isArray(sweeperNos) && sweeperNos.length > 0
       ? sweeperNos.map(String)
@@ -33,7 +33,9 @@ export async function POST(request: Request) {
     const stripe = getStripe();
     const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
     const currency = (process.env.STRIPE_CURRENCY || 'aud').toLowerCase();
-    const amountCents = Number(process.env.SWEEP_ENTRY_FEE_CENTS || 3000);
+    const tournamentsCount = [1, 2, 4].includes(Number(bundleCount)) ? Number(bundleCount) : 1;
+    // $32 AUD per tournament ($30 prize pool + $2 Stripe & platform buffer)
+    const unitAmountCents = Number(process.env.SWEEP_ENTRY_FEE_CENTS || 3200) * tournamentsCount;
 
     const tournamentTitles: Record<string, string> = {
       masters: 'The Masters 2026',
@@ -44,6 +46,12 @@ export async function POST(request: Request) {
     };
 
     const labelNames = names.join(', ');
+    const passLabel =
+      tournamentsCount === 4
+        ? '2027 All 4 Majors Season Pass'
+        : tournamentsCount === 2
+          ? '2-Tournament Bundle'
+          : tournamentTitles[tournamentSlug] || tournamentSlug;
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
@@ -52,10 +60,10 @@ export async function POST(request: Request) {
         {
           price_data: {
             currency,
-            unit_amount: amountCents,
+            unit_amount: unitAmountCents,
             product_data: {
-              name: `Swingstakes Entry — ${tournamentTitles[tournamentSlug] || tournamentSlug}`,
-              description: `Entries (${nos.length}): ${labelNames}`,
+              name: `Swingstakes — ${passLabel}`,
+              description: `Sweepers (${nos.length}): ${labelNames} • Includes Stripe processing`,
             },
           },
           quantity: nos.length,
@@ -66,6 +74,7 @@ export async function POST(request: Request) {
         sweeperNos: JSON.stringify(nos),
         sweeperNo: nos[0],
         sweeperName: labelNames,
+        bundleCount: String(tournamentsCount),
       },
       success_url: `${origin}/join?paid=success&sweeper=${encodeURIComponent(labelNames)}&tournament=${encodeURIComponent(tournamentSlug)}`,
       cancel_url: `${origin}/join?paid=cancelled&tournament=${encodeURIComponent(tournamentSlug)}`,

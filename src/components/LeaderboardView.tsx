@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Search, ChevronUp, ChevronDown, User, Users, Download, Trophy, Flame, Scissors } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { formatAESTShort } from "@/lib/time";
+import { getPlayerProfile } from "@/lib/player-profiles";
 
 interface Golfer {
   id: string;
@@ -496,25 +497,40 @@ export function LeaderboardView() {
                             transition={{ duration: 0.3 }}
                             className="p-4 md:p-6 space-y-4"
                           >
-                            {/* Live Player Insight Banner */}
-                            <div className="flex flex-wrap items-center justify-between gap-3 bg-black/40 border border-[var(--border)] rounded-xl p-3 text-xs">
-                              <div className="flex items-center gap-3">
-                                {g.headshot && <img src={g.headshot} alt={g.name} className="w-10 h-10 rounded-full object-cover border border-[var(--primary)]/50" />}
-                                <div>
-                                  <p className="font-bold text-sm">{g.name} <span className="opacity-50 font-normal">• {g.owner}</span></p>
-                                  <p className="opacity-70">
-                                    {g.isCut ? "Missed Cut (2x Team Penalty Active)" : g.finalScoreVal === raceToPot.leadScore ? "🔥 Tournament Leader" : `${Math.abs(g.finalScoreVal - raceToPot.leadScore)} strokes off the lead`}
-                                  </p>
+                            {/* Live Player Insight & Bio Banner */}
+                            {(() => {
+                              const profile = getPlayerProfile(g.name);
+                              return (
+                                <div className="space-y-2 bg-black/40 border border-[var(--border)] rounded-xl p-3 text-xs">
+                                  <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3">
+                                      {g.headshot && <img src={g.headshot} alt={g.name} className="w-10 h-10 rounded-full object-cover border border-[var(--primary)]/50" />}
+                                      <div>
+                                        <p className="font-bold text-sm">
+                                          {g.name} {profile.age ? <span className="opacity-60 font-normal">({profile.age}yo)</span> : null}{" "}
+                                          <span className="opacity-50 font-normal">• {g.owner}</span>
+                                        </p>
+                                        <p className="opacity-70">
+                                          {g.isCut ? "Missed Cut (2x Team Penalty Active)" : g.finalScoreVal === raceToPot.leadScore ? "🔥 Tournament Leader" : `${Math.abs(g.finalScoreVal - raceToPot.leadScore)} strokes off the lead`}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      {g.isCut ? (
+                                        <span className="px-2.5 py-1 rounded-full bg-red-500/20 text-red-300 font-bold flex items-center gap-1"><Scissors className="w-3 h-3" /> Cut Penalty</span>
+                                      ) : (
+                                        <span className="px-2.5 py-1 rounded-full bg-green-500/15 text-green-300 font-bold">In Contention</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-2 border-t border-white/10 text-[11px]">
+                                    <div><span className="opacity-50 uppercase font-bold block">Pro Wins</span>{profile.proWins}</div>
+                                    <div><span className="opacity-50 uppercase font-bold block">Big Finishes</span>{profile.bigFinishes}</div>
+                                    <div><span className="opacity-50 uppercase font-bold block text-[var(--primary)]">Scouting / Trivia</span><span className="italic">{profile.funFact}</span></div>
+                                  </div>
                                 </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                {g.isCut ? (
-                                  <span className="px-2.5 py-1 rounded-full bg-red-500/20 text-red-300 font-bold flex items-center gap-1"><Scissors className="w-3 h-3" /> Cut Penalty</span>
-                                ) : (
-                                  <span className="px-2.5 py-1 rounded-full bg-green-500/15 text-green-300 font-bold">In Contention</span>
-                                )}
-                              </div>
-                            </div>
+                              );
+                            })()}
 
                             {g.linescores && g.linescores.length > 0 ? (
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm w-full">

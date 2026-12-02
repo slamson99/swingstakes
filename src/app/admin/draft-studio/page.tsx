@@ -22,6 +22,7 @@ import {
   Link2,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { getPlayerProfile } from "@/lib/player-profiles";
 
 interface Sweeper {
   id: string;
@@ -678,6 +679,17 @@ export default function DraftStudioPage() {
                     <p className="text-xs opacity-70">{pickedCandidate.note} → Drawn for <strong>{activeSweeper?.name}</strong></p>
                   </div>
                 </div>
+
+                {(() => {
+                  const prof = getPlayerProfile(pickedCandidate.name);
+                  return (
+                    <div className="bg-black/40 rounded-xl p-3 border border-white/10 text-xs space-y-1">
+                      <p><strong>Age:</strong> {prof.age ?? "Pro"} • <strong>Wins:</strong> {prof.proWins}</p>
+                      <p><strong>Big Finishes:</strong> {prof.bigFinishes}</p>
+                      <p className="italic text-amber-300/90">💡 {prof.funFact}</p>
+                    </div>
+                  );
+                })()}
 
                 <button
                   onClick={lockPickAndAdvance}
