@@ -75,6 +75,18 @@ export interface H2HBet {
   createdAt: string;
 }
 
+export interface TransactionRecord {
+  id: number;
+  userName: string;
+  tournamentSlug: string;
+  type: string;
+  description: string;
+  amountCents: number;
+  status: string;
+  stripeRef: string;
+  createdAt: string;
+}
+
 const TOURNAMENT_DEFAULTS: TournamentConfig[] = [
   {
     slug: 'masters', name: 'Masters 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 1, isActive: false,
@@ -165,7 +177,21 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS division INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS side_pot_paid BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_config JSONB DEFAULT NULL;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS bsb TEXT NOT NULL DEFAULT '';
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS account_number TEXT NOT NULL DEFAULT '';
     ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS avatar_config JSONB DEFAULT NULL;
+
+    CREATE TABLE IF NOT EXISTS transactions (
+      id SERIAL PRIMARY KEY,
+      user_name TEXT NOT NULL,
+      tournament_slug TEXT NOT NULL DEFAULT 'ausopen',
+      type TEXT NOT NULL,
+      description TEXT NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'paid',
+      stripe_ref TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
 
     CREATE TABLE IF NOT EXISTS banter_messages (
       id SERIAL PRIMARY KEY,
@@ -780,6 +806,119 @@ export async function declineH2HBet(h2hId: number): Promise<void> {
   await ensureSchemaAndSeed();
   const db = getPool();
   await db.query(`UPDATE h2h_bets SET status = 'declined' WHERE id = $1`, [h2hId]);
+}
+
+export async function recordTransaction(params: {
+  userName: string;
+  tournamentSlug: string;
+  type: string;
+  description: string;
+  amountCents: number;
+  status: string;
+  stripeRef?: string;
+}): Promise<void> {
+  if (!hasDatabaseUrl()) return;
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  await db.query(
+    `INSERT INTO transactions (user_name, tournament_slug, type, description, amount_cents, status, stripe_ref)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [params.userName.trim(), params.tournamentSlug, params.type, params.description, params.amountCents, params.status, params.stripeRef || '']
+  );
+}
+
+export async function getUserTransactions(userName: string): Promise<TransactionRecord[]> {
+  if (!hasDatabaseUrl()) return [];
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `SELECT * FROM transactions WHERE LOWER(user_name) = LOWER($1) ORDER BY created_at DESC LIMIT 50`,
+    [userName.trim()]
+  );
+  return res.rows.map(r => ({
+    id: r.id,
+    userName: r.user_name,
+    tournamentSlug: r.tournament_slug,
+    type: r.type,
+    description: r.description,
+    amountCents: r.amount_cents,
+    status: r.status,
+    stripeRef: r.stripe_ref || '',
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+export async function findOrCreateUserAccount(identifier: string): Promise<{ name: string; mobile: string; email: string; bsb: string; accountNumber: string; avatarConfig: any }> {
+  const clean = identifier.trim();
+  if (!hasDatabaseUrl()) {
+    return { name: clean, mobile: '', email: '', bsb: '', accountNumber: '', avatarConfig: null };
+  }
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `SELECT name, mobile, email, bsb, account_number, avatar_config
+     FROM users
+     WHERE LOWER(name) = LOWER($1) OR LOWER(email) = LOWER($1) OR REPLACE(mobile, ' ', '') = REPLACE($1, ' ', '')
+     LIMIT 1`,
+    [clean]
+  );
+  if (res.rows.length > 0) {
+    const r = res.rows[0];
+    return {
+      name: r.name,
+      mobile: r.mobile || '',
+      email: r.email || '',
+      bsb: r.bsb || '',
+      accountNumber: r.account_number || '',
+      avatarConfig: r.avatar_config || null,
+    };
+  }
+  const isEmail = clean.includes('@');
+  const isPhone = /^[+0-9\s-]{8,}$/.test(clean);
+  const nameVal = isEmail ? clean.split('@')[0] : isPhone ? `Player ${clean.slice(-4)}` : clean;
+  await db.query(
+    `INSERT INTO users (name, mobile, email) VALUES ($1, $2, $3)`,
+    [nameVal, isPhone ? clean : '', isEmail ? clean : '']
+  );
+  return { name: nameVal, mobile: isPhone ? clean : '', email: isEmail ? clean : '', bsb: '', accountNumber: '', avatarConfig: null };
+}
+
+export async function updateUserAccount(params: {
+  currentName: string;
+  name?: string;
+  mobile?: string;
+  email?: string;
+  bsb?: string;
+  accountNumber?: string;
+  avatarConfig?: any;
+}): Promise<void> {
+  if (!hasDatabaseUrl()) return;
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const nextName = (params.name || params.currentName).trim();
+  const avatarJson = params.avatarConfig ? JSON.stringify(params.avatarConfig) : null;
+  await db.query(
+    `UPDATE users
+     SET name = $1,
+         mobile = COALESCE($2, mobile),
+         email = COALESCE($3, email),
+         bsb = COALESCE($4, bsb),
+         account_number = COALESCE($5, account_number),
+         avatar_config = COALESCE($6::jsonb, avatar_config)
+     WHERE LOWER(name) = LOWER($7)`,
+    [nextName, params.mobile, params.email, params.bsb, params.accountNumber, avatarJson, params.currentName.trim()]
+  );
+  await db.query(
+    `UPDATE sweep_entries
+     SET sweeper_name = $1,
+         mobile = COALESCE($2, mobile),
+         email = COALESCE($3, email),
+         bsb = COALESCE($4, bsb),
+         account_number = COALESCE($5, account_number),
+         avatar_config = COALESCE($6::jsonb, avatar_config)
+     WHERE LOWER(sweeper_name) = LOWER($7)`,
+    [nextName, params.mobile, params.email, params.bsb, params.accountNumber, avatarJson, params.currentName.trim()]
+  );
 }
 
 export async function saveDraftVideo(tournamentSlug: string, tier: string, url: string): Promise<Record<string, string>> {

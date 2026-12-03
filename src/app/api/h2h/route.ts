@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { createH2HBet, declineH2HBet, getH2HBetById, getH2HBets } from '@/lib/db';
+import { createH2HBet, declineH2HBet, getH2HBetById, getH2HBets, recordTransaction } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +77,17 @@ export async function PATCH(request: Request) {
         }
       }
       await declineH2HBet(Number(h2hId));
+      if (bet) {
+        await recordTransaction({
+          userName: bet.proposerName,
+          tournamentSlug: bet.tournamentSlug,
+          type: 'h2h_release',
+          description: `H2H Hold Released (${bet.proposerPick} vs ${bet.targetPick}) — $0 Charged`,
+          amountCents: bet.chargeCents,
+          status: 'released',
+          stripeRef: bet.proposerPaymentIntent || '',
+        });
+      }
       return NextResponse.json({ success: true, released: true });
     }
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

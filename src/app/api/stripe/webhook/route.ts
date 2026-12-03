@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { getH2HBetById, markH2HPaid, markPaidByStripe } from '@/lib/db';
+import { getH2HBetById, markH2HPaid, markPaidByStripe, recordTransaction } from '@/lib/db';
 
 export async function POST(request: Request) {
   const secretKey = process.env.STRIPE_SECRET_KEY;
@@ -31,17 +31,27 @@ export async function POST(request: Request) {
 
     if (type === 'h2h' && h2hBetId && (h2hRole === 'proposer' || h2hRole === 'target')) {
       const piId = typeof session.payment_intent === 'string' ? session.payment_intent : undefined;
-      if (h2hRole === 'target') {
-        const bet = await getH2HBetById(Number(h2hBetId));
-        if (bet?.proposerPaymentIntent) {
-          try {
-            await stripe.paymentIntents.capture(bet.proposerPaymentIntent);
-          } catch (capErr: any) {
-            console.warn(`[Stripe Webhook] Capture note for H2H #${h2hBetId}:`, capErr.message);
-          }
+      const bet = await getH2HBetById(Number(h2hBetId));
+      if (h2hRole === 'target' && bet?.proposerPaymentIntent) {
+        try {
+          await stripe.paymentIntents.capture(bet.proposerPaymentIntent);
+        } catch (capErr: any) {
+          console.warn(`[Stripe Webhook] Capture note for H2H #${h2hBetId}:`, capErr.message);
         }
       }
       await markH2HPaid(Number(h2hBetId), h2hRole, piId);
+      if (bet) {
+        const who = h2hRole === 'proposer' ? bet.proposerName : bet.targetName;
+        await recordTransaction({
+          userName: who,
+          tournamentSlug: tournamentSlug || bet.tournamentSlug,
+          type: h2hRole === 'proposer' ? 'h2h_hold' : 'h2h_capture',
+          description: `H2H ${bet.proposerPick} vs ${bet.targetPick} (${h2hRole === 'proposer' ? 'Hold Placed' : 'Accepted & Locked'})`,
+          amountCents: bet.chargeCents,
+          status: h2hRole === 'proposer' ? 'held' : 'paid',
+          stripeRef: session.id,
+        });
+      }
       console.log(`[Stripe Webhook] Marked H2H Bet #${h2hBetId} (${h2hRole}) as PAID.`);
       return NextResponse.json({ received: true });
     }
@@ -63,6 +73,18 @@ export async function POST(request: Request) {
         sessionId: session.id,
         paymentIntent: typeof session.payment_intent === 'string' ? session.payment_intent : undefined,
       });
+      const names = (session.metadata?.sweeperName || '').split(',').map(s => s.trim()).filter(Boolean);
+      for (const n of names) {
+        await recordTransaction({
+          userName: n,
+          tournamentSlug,
+          type: session.metadata?.bundleCount === '4' ? 'season_pass' : 'entry',
+          description: `Swingstakes Entry (${session.metadata?.bundleCount || 1}x Event${session.metadata?.includeSidePot === 'true' ? ' + Side-Pot' : ''})`,
+          amountCents: Math.round((session.amount_total || 3200) / Math.max(1, names.length)),
+          status: 'paid',
+          stripeRef: session.id,
+        });
+      }
       console.log(`[Stripe Webhook] Marked sweepers ${parsedNos.join(',') || sweeperNo} (${tournamentSlug}) as PAID.`);
     }
   }

@@ -2,10 +2,11 @@
 
 import React, { useState } from "react";
 import { useTheme } from "@/context/ThemeContext";
-import { Settings, BarChart2, Award, DollarSign, MessageCircle } from "lucide-react";
+import { Settings, BarChart2, Award, DollarSign, MessageCircle, User } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { SwingstakesLogo } from "@/components/ui/Logo";
+import { AccountDrawer } from "@/components/AccountDrawer";
 
 const ACTIVE_EVENT_LABELS: Record<string, string> = {
   ausopen: "🇦🇺 Australian Open 2026",
@@ -17,6 +18,7 @@ const ACTIVE_EVENT_LABELS: Record<string, string> = {
 
 export function StandardLayout({ children, currentTab, setCurrentTab }: { children: React.ReactNode, currentTab: string, setCurrentTab: (t: string) => void }) {
   const { theme } = useTheme();
+  const [accountOpen, setAccountOpen] = useState(false);
 
   return (
     <div className="min-h-screen relative overflow-x-hidden flex flex-col w-full max-w-full">
@@ -41,6 +43,9 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
             <Link href="/join" className="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">
               Join / Pay
             </Link>
+            <button onClick={() => setAccountOpen(true)} className="p-1.5 rounded-lg bg-black/30 border border-[var(--border)]" title="Account & FAQ">
+              <User className="w-4 h-4 text-[var(--primary)]" />
+            </button>
             <Link href="/admin" className="p-1.5 rounded-lg bg-black/30 border border-[var(--border)] opacity-75">
               <Settings className="w-4 h-4" />
             </Link>
@@ -76,12 +81,21 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
           <Link href="/join" className="hidden md:inline-flex px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 transition-opacity whitespace-nowrap">
             Join / Pay
           </Link>
+
+          <button
+            onClick={() => setAccountOpen(true)}
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/30 border border-[var(--border)] hover:border-[var(--primary)] transition-all whitespace-nowrap"
+          >
+            <User className="w-4 h-4 text-[var(--primary)]" /> Account / FAQ
+          </button>
           
           <Link href="/admin" className="hidden md:flex items-center gap-1.5 opacity-60 hover:opacity-100 transition-all whitespace-nowrap">
             <Settings className="w-4 h-4" /> Admin
           </Link>
         </div>
       </nav>
+
+      <AccountDrawer open={accountOpen} onClose={() => setAccountOpen(false)} />
 
       <main className="relative z-10 flex-1 p-2 sm:p-4 md:p-6 lg:p-8 max-w-7xl mx-auto w-full overflow-hidden">
         <AnimatePresence mode="wait">
