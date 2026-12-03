@@ -335,9 +335,11 @@ export function BanterFeed() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
           <div>
             <h3 className="text-lg font-black uppercase tracking-wider flex items-center gap-2 text-[var(--primary)]">
-              <Swords className="w-5 h-5" /> Clubhouse H2H Side-Bets
+              <Swords className="w-5 h-5" /> Clubhouse H2H Hold Bets
             </h3>
-            <p className="text-xs opacity-60">Challenge a mate (Individual Golfer or Team). Protected by Fair-Swing limits & Stripe escrow.</p>
+            <p className="text-xs opacity-60">
+              <strong>Hold Bet:</strong> Your card is only authorised when you propose — it is <strong>only charged if your opponent accepts</strong>. If declined, the hold is released with $0 fee.
+            </p>
           </div>
           <div className="flex gap-1.5 bg-black/30 p-1 rounded-lg border border-[var(--border)] text-xs">
             <button onClick={() => setBetType("team")} className={`px-3 py-1 rounded font-bold ${betType === "team" ? "bg-[var(--primary)] text-black" : "opacity-60"}`}>Team vs Team</button>
@@ -376,7 +378,7 @@ export function BanterFeed() {
             disabled={!swingCheck.valid || submittingH2H}
             className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
           >
-            <CreditCard className="w-3.5 h-3.5" /> {submittingH2H ? "Opening Stripe..." : `Offer & Pay $${roundedChargeDollars}`}
+            <CreditCard className="w-3.5 h-3.5" /> {submittingH2H ? "Opening Stripe..." : `Propose Hold Bet ($${roundedChargeDollars} Hold)`}
           </button>
         </div>
 
@@ -414,9 +416,24 @@ export function BanterFeed() {
                         WhatsApp Alert
                       </a>
                       {!bet.targetPaid && bet.status !== "declined" && (
-                        <button onClick={() => handleAcceptH2H(bet)} className="px-2.5 py-1 rounded bg-indigo-600 text-white font-bold">
-                          Accept & Pay ${bet.chargeCents / 100}
-                        </button>
+                        <>
+                          <button onClick={() => handleAcceptH2H(bet)} className="px-2.5 py-1 rounded bg-indigo-600 text-white font-bold">
+                            Accept & Pay ${bet.chargeCents / 100}
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await fetch("/api/h2h", {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ h2hId: bet.id, action: "decline" }),
+                              });
+                              await loadAll();
+                            }}
+                            className="px-2.5 py-1 rounded bg-red-500/20 text-red-300 font-bold"
+                          >
+                            Decline / Release Hold
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>

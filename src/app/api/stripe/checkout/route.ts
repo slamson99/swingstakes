@@ -20,17 +20,21 @@ export async function POST(request: Request) {
 
     // H2H Bet Checkout Path
     if (h2hBetId && h2hRole && h2hAmountCents) {
+      const isProposerHold = h2hRole === 'proposer';
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
         customer_email: email && String(email).includes('@') ? String(email).trim() : undefined,
+        ...(isProposerHold ? { payment_intent_data: { capture_method: 'manual' } } : {}),
         line_items: [
           {
             price_data: {
               currency,
               unit_amount: Number(h2hAmountCents),
               product_data: {
-                name: `Swingstakes H2H Bet #${h2hBetId}`,
-                description: h2hDescription || 'Head-to-Head Matchup (Includes Stripe & Admin fee)',
+                name: isProposerHold ? `Swingstakes H2H Hold Bet #${h2hBetId}` : `Swingstakes H2H Bet #${h2hBetId}`,
+                description: isProposerHold
+                  ? `${h2hDescription || 'H2H Matchup'} • HOLD ONLY (Charged only if opponent accepts)`
+                  : h2hDescription || 'Head-to-Head Matchup',
               },
             },
             quantity: 1,

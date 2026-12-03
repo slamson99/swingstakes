@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { createH2HBet, declineH2HBet, getH2HBets } from '@/lib/db';
+import Stripe from 'stripe';
+import { createH2HBet, declineH2HBet, getH2HBetById, getH2HBets } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,9 +65,19 @@ export async function PATCH(request: Request) {
   try {
     const { h2hId, action } = await request.json();
     if (!h2hId) return NextResponse.json({ error: 'h2hId required' }, { status: 400 });
-    if (action === 'decline') {
+    if (action === 'decline' || action === 'cancel') {
+      const bet = await getH2HBetById(Number(h2hId));
+      if (bet?.proposerPaymentIntent && process.env.STRIPE_SECRET_KEY) {
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+        try {
+          await stripe.paymentIntents.cancel(bet.proposerPaymentIntent);
+        } catch {
+          // If already captured, issue full refund instead
+          await stripe.refunds.create({ payment_intent: bet.proposerPaymentIntent }).catch(() => {});
+        }
+      }
       await declineH2HBet(Number(h2hId));
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, released: true });
     }
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   } catch (err: any) {

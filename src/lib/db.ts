@@ -71,6 +71,7 @@ export interface H2HBet {
   status: string;
   proposerPaid: boolean;
   targetPaid: boolean;
+  proposerPaymentIntent?: string | null;
   createdAt: string;
 }
 
@@ -188,8 +189,11 @@ export async function ensureSchemaAndSeed(): Promise<void> {
       status TEXT NOT NULL DEFAULT 'pending_payment',
       proposer_paid BOOLEAN NOT NULL DEFAULT FALSE,
       target_paid BOOLEAN NOT NULL DEFAULT FALSE,
+      proposer_payment_intent TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE h2h_bets ADD COLUMN IF NOT EXISTS proposer_payment_intent TEXT;
 
     CREATE TABLE IF NOT EXISTS sweep_entries (
       id SERIAL PRIMARY KEY,
@@ -687,8 +691,34 @@ export async function getH2HBets(tournamentSlug: string): Promise<H2HBet[]> {
     status: r.status,
     proposerPaid: Boolean(r.proposer_paid),
     targetPaid: Boolean(r.target_paid),
+    proposerPaymentIntent: r.proposer_payment_intent || null,
     createdAt: new Date(r.created_at).toISOString(),
   }));
+}
+
+export async function getH2HBetById(h2hId: number): Promise<H2HBet | null> {
+  if (!hasDatabaseUrl()) return null;
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(`SELECT * FROM h2h_bets WHERE id = $1 LIMIT 1`, [h2hId]);
+  if (res.rows.length === 0) return null;
+  const r = res.rows[0];
+  return {
+    id: r.id,
+    tournamentSlug: r.tournament_slug,
+    proposerName: r.proposer_name,
+    targetName: r.target_name,
+    betType: r.bet_type === 'golfer' ? 'golfer' : 'team',
+    proposerPick: r.proposer_pick,
+    targetPick: r.target_pick,
+    stakeCents: r.stake_cents,
+    chargeCents: r.charge_cents,
+    status: r.status,
+    proposerPaid: Boolean(r.proposer_paid),
+    targetPaid: Boolean(r.target_paid),
+    proposerPaymentIntent: r.proposer_payment_intent || null,
+    createdAt: new Date(r.created_at).toISOString(),
+  };
 }
 
 export async function createH2HBet(params: {
@@ -728,14 +758,14 @@ export async function createH2HBet(params: {
   };
 }
 
-export async function markH2HPaid(h2hId: number, role: 'proposer' | 'target'): Promise<void> {
+export async function markH2HPaid(h2hId: number, role: 'proposer' | 'target', paymentIntent?: string): Promise<void> {
   if (!hasDatabaseUrl()) return;
   await ensureSchemaAndSeed();
   const db = getPool();
   if (role === 'proposer') {
     await db.query(
-      `UPDATE h2h_bets SET proposer_paid = TRUE, status = CASE WHEN target_paid THEN 'accepted' ELSE 'open' END WHERE id = $1`,
-      [h2hId]
+      `UPDATE h2h_bets SET proposer_paid = TRUE, proposer_payment_intent = COALESCE($2, proposer_payment_intent), status = CASE WHEN target_paid THEN 'accepted' ELSE 'open' END WHERE id = $1`,
+      [h2hId, paymentIntent || null]
     );
   } else {
     await db.query(

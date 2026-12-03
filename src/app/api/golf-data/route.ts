@@ -12,13 +12,26 @@ export async function GET(request: Request) {
   try {
     const config = await getTournamentConfig(tournament);
     const leagueParam = config.espnLeague ? `?league=${encodeURIComponent(config.espnLeague)}` : '';
-    const url = `https://site.api.espn.com/apis/site/v2/sports/golf/leaderboard${leagueParam}`;
+    const primaryUrl = `https://site.api.espn.com/apis/site/v2/sports/golf/leaderboard${leagueParam}`;
+    const backupUrl = config.espnLeague
+      ? `https://site.api.espn.com/apis/site/v2/sports/golf/${encodeURIComponent(config.espnLeague)}/scoreboard`
+      : `https://site.api.espn.com/apis/site/v2/sports/golf/scoreboard`;
 
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) {
-      throw new Error('Failed to fetch from ESPN');
+    let data: any = null;
+    for (const url of [primaryUrl, backupUrl]) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.events?.length > 0) {
+            data = json;
+            break;
+          }
+        }
+      } catch {
+        // Try next backup endpoint
+      }
     }
-    const data = await res.json();
 
     if (!data || !data.events || data.events.length === 0) {
       return NextResponse.json({ error: 'No active events found' }, { status: 404 });
