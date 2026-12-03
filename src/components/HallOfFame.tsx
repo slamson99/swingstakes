@@ -4,6 +4,21 @@ import React from "react";
 import { motion } from "framer-motion";
 import { mockHallOfFame } from "@/lib/mock-data";
 import { Trophy, Star, Medal } from "lucide-react";
+import { GolfAvatar } from "@/components/GolfAvatar";
+import { getPlayerTrophies } from "@/lib/avatar-trophies";
+
+const CAREER_LEGENDS = [
+  "David",
+  "Matty V",
+  "Gary Spilkin",
+  "Steve",
+  "Aidan",
+  "Mark",
+  "Jonti",
+  "Alexa Baron",
+  "Bobby",
+  "Gaz",
+];
 
 export function HallOfFameView() {
   return (
@@ -32,6 +47,37 @@ export function HallOfFameView() {
         >
           A historical record of legendary sweeps, heroic team victories, and infamous tragedies across the majors.
         </motion.p>
+      </div>
+
+      {/* Career Swingstakes Cup & Trophy Cabinets */}
+      <div className="glass-panel p-5 rounded-2xl border border-[var(--border)] space-y-4">
+        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+          <div>
+            <h3 className="text-lg font-black uppercase tracking-wider text-[var(--primary)]">
+              🏆 Swingstakes Cup — All-Time Trophy Cabinets (2024–2026)
+            </h3>
+            <p className="text-xs opacity-60">100 pts per Individual Major • 70 pts per Team Title • 40 pts per Runner-Up</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+          {CAREER_LEGENDS.map((name) => {
+            const trophies = getPlayerTrophies(name);
+            const pts = trophies.reduce((sum, t) => sum + (t.type === "major" ? 100 : t.type === "team" ? 70 : 40), 0);
+            return { name, trophies, pts };
+          })
+            .filter((x) => x.pts > 0)
+            .sort((a, b) => b.pts - a.pts)
+            .map((legend, i) => (
+              <div key={legend.name} className="bg-black/30 border border-[var(--border)] rounded-xl p-3 flex flex-col items-center text-center gap-2">
+                <GolfAvatar name={legend.name} size={76} showCabinet />
+                <div>
+                  <div className="text-xs font-black">#{i + 1} {legend.name}</div>
+                  <div className="text-[11px] font-bold text-[var(--primary)]">{legend.pts} pts</div>
+                  <div className="text-[10px] opacity-60">{legend.trophies.length} trophy{legend.trophies.length === 1 ? "" : "ies"}</div>
+                </div>
+              </div>
+            ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">

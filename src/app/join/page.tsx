@@ -18,12 +18,18 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { PackRevealModal } from "@/components/PackRevealModal";
+import { GolfAvatar } from "@/components/GolfAvatar";
+import { AvatarCustomizer } from "@/components/AvatarCustomizer";
+import { AvatarConfig, DEFAULT_AVATAR, getDeterministicAvatar } from "@/lib/avatar-trophies";
 
 interface Sweeper {
   id: string;
   name: string;
   mobile: string;
   email: string;
+  predictedScore?: string;
+  division?: number;
+  avatarConfig?: Partial<AvatarConfig> | null;
   tier1: string;
   tier2: string;
   tier3: string;
@@ -66,6 +72,7 @@ function JoinPortalContent() {
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
+  const [predictedScore, setPredictedScore] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -73,8 +80,28 @@ function JoinPortalContent() {
   const [revealOpen, setRevealOpen] = useState(false);
   const [videoLinks, setVideoLinks] = useState<Record<string, string>>({});
   const [bundleCount, setBundleCount] = useState<1 | 2 | 4>(1);
+  const [includeSidePot, setIncludeSidePot] = useState(false);
   const [wdInfo, setWdInfo] = useState<{ affected: any[]; availableBackups: string[] }>({ affected: [], availableBackups: [] });
   const [customBackup, setCustomBackup] = useState("");
+  const [avatarConfig, setAvatarConfig] = useState<AvatarConfig>(DEFAULT_AVATAR);
+  const [savingAvatar, setSavingAvatar] = useState(false);
+
+  useEffect(() => {
+    if (!selectedName) {
+      try {
+        const saved = localStorage.getItem("swingstakes_my_sweeper");
+        if (saved) setSelectedName(saved);
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedName) {
+      try {
+        localStorage.setItem("swingstakes_my_sweeper", selectedName);
+      } catch {}
+    }
+  }, [selectedName]);
 
   useEffect(() => {
     if (
@@ -122,6 +149,37 @@ function JoinPortalContent() {
     return sweepers.find((s) => s.name.toLowerCase() === selectedName.toLowerCase()) || null;
   }, [sweepers, selectedName]);
 
+  useEffect(() => {
+    if (activeSweeper) {
+      setAvatarConfig({ ...getDeterministicAvatar(activeSweeper.name), ...(activeSweeper.avatarConfig || {}) });
+    }
+  }, [activeSweeper]);
+
+  const handleSaveAvatar = async () => {
+    if (!activeSweeper) return;
+    setSavingAvatar(true);
+    try {
+      const res = await fetch("/api/sweepers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tournamentSlug: theme,
+          name: activeSweeper.name,
+          mobile: activeSweeper.mobile,
+          email: activeSweeper.email,
+          avatarConfig,
+        }),
+      });
+      if (!res.ok) throw new Error("Could not save avatar");
+      setFeedback({ type: "success", text: "Golf Avatar saved to your profile!" });
+      await loadData();
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message });
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -136,6 +194,8 @@ function JoinPortalContent() {
           name: name.trim(),
           mobile: mobile.trim(),
           email: email.trim(),
+          predictedScore: predictedScore.trim(),
+          avatarConfig,
         }),
       });
       const data = await res.json();
@@ -169,6 +229,7 @@ function JoinPortalContent() {
           sweeperName: sweeper.name,
           email: sweeper.email,
           bundleCount,
+          includeSidePot,
         }),
       });
       const data = await res.json();
@@ -333,6 +394,19 @@ function JoinPortalContent() {
               />
             </div>
 
+            <div>
+              <label className="text-xs uppercase tracking-wider opacity-60 block mb-1">
+                🔮 Free Tiebreaker Prop Pick: Winning Score?
+              </label>
+              <input
+                type="text"
+                value={predictedScore}
+                onChange={(e) => setPredictedScore(e.target.value)}
+                placeholder="e.g. -14 (Closest wins Crystal Ball Badge)"
+                className="w-full bg-black/20 border border-[var(--border)] rounded-lg px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
+              />
+            </div>
+
             <button
               type="submit"
               disabled={submitting}
@@ -374,9 +448,17 @@ function JoinPortalContent() {
             <div className="space-y-4 flex-1 flex flex-col justify-between">
               <div className="bg-black/20 border border-[var(--border)] rounded-xl p-4 space-y-3">
                 <div className="flex justify-between items-center">
-                  <div>
-                    <span className="text-xs opacity-50 uppercase tracking-wider">Sweeper #{activeSweeper.id}</span>
-                    <h3 className="text-xl font-black">{activeSweeper.name}</h3>
+                  <div className="flex items-center gap-3">
+                    <GolfAvatar name={activeSweeper.name} config={avatarConfig} size={52} showCabinet />
+                    <div>
+                      <span className="text-xs opacity-50 uppercase tracking-wider">
+                        Div {activeSweeper.division || 1} • Sweeper #{activeSweeper.id}
+                      </span>
+                      <h3 className="text-xl font-black">{activeSweeper.name}</h3>
+                      {activeSweeper.predictedScore && (
+                        <span className="text-[10px] text-[var(--primary)] font-bold">🔮 Prop Pick: {activeSweeper.predictedScore}</span>
+                      )}
+                    </div>
                   </div>
                   {activeSweeper.paid ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-500/20 text-green-400 text-xs font-bold">
@@ -481,6 +563,15 @@ function JoinPortalContent() {
                       </button>
                     ))}
                   </div>
+                  <label className="flex items-center gap-2 pt-1 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeSidePot}
+                      onChange={(e) => setIncludeSidePot(e.target.checked)}
+                      className="accent-[var(--primary)] w-4 h-4"
+                    />
+                    <span>Add <strong>+$5/event Daily Low Round Side-Pot</strong> (Optional)</span>
+                  </label>
                 </div>
               )}
 
@@ -498,7 +589,7 @@ function JoinPortalContent() {
                     className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-xl text-sm transition-colors disabled:opacity-50"
                   >
                     <CreditCard className="w-4 h-4" />
-                    {paying ? "Redirecting..." : `Pay $${bundleCount * 32} via Stripe`}
+                    {paying ? "Redirecting..." : `Pay $${bundleCount * (32 + (includeSidePot ? 5 : 0))} via Stripe`}
                   </button>
                 )}
                 <button
@@ -517,6 +608,15 @@ function JoinPortalContent() {
           )}
         </section>
       </div>
+
+      {/* Golf Avatar Customizer + Trophy Cabinet */}
+      <AvatarCustomizer
+        name={activeSweeper?.name || name || "New Golfer"}
+        config={avatarConfig}
+        onChange={setAvatarConfig}
+        onSave={activeSweeper ? handleSaveAvatar : undefined}
+        saving={savingAvatar}
+      />
 
       {activeSweeper && (
         <PackRevealModal

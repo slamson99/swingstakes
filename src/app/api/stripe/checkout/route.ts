@@ -12,7 +12,7 @@ function getStripe(): Stripe {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { tournamentSlug, sweeperNo, sweeperName, sweeperNos, sweeperNames, email, bundleCount } = body;
+    const { tournamentSlug, sweeperNo, sweeperName, sweeperNos, sweeperNames, email, bundleCount, includeSidePot } = body;
 
     const nos: string[] = Array.isArray(sweeperNos) && sweeperNos.length > 0
       ? sweeperNos.map(String)
@@ -53,28 +53,45 @@ export async function POST(request: Request) {
           ? '2-Tournament Bundle'
           : tournamentTitles[tournamentSlug] || tournamentSlug;
 
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [
+      {
+        price_data: {
+          currency,
+          unit_amount: unitAmountCents,
+          product_data: {
+            name: `Swingstakes — ${passLabel}`,
+            description: `Sweepers (${nos.length}): ${labelNames} • Includes Stripe processing`,
+          },
+        },
+        quantity: nos.length,
+      },
+    ];
+
+    if (includeSidePot) {
+      lineItems.push({
+        price_data: {
+          currency,
+          unit_amount: 500 * tournamentsCount,
+          product_data: {
+            name: `Daily Low Round Side-Pot Add-On`,
+            description: `Optional +$5/event daily prize pool (${labelNames})`,
+          },
+        },
+        quantity: nos.length,
+      });
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       customer_email: email && String(email).includes('@') ? String(email).trim() : undefined,
-      line_items: [
-        {
-          price_data: {
-            currency,
-            unit_amount: unitAmountCents,
-            product_data: {
-              name: `Swingstakes — ${passLabel}`,
-              description: `Sweepers (${nos.length}): ${labelNames} • Includes Stripe processing`,
-            },
-          },
-          quantity: nos.length,
-        },
-      ],
+      line_items: lineItems,
       metadata: {
         tournamentSlug: String(tournamentSlug),
         sweeperNos: JSON.stringify(nos),
         sweeperNo: nos[0],
         sweeperName: labelNames,
         bundleCount: String(tournamentsCount),
+        includeSidePot: includeSidePot ? 'true' : 'false',
       },
       success_url: `${origin}/join?paid=success&sweeper=${encodeURIComponent(labelNames)}&tournament=${encodeURIComponent(tournamentSlug)}`,
       cancel_url: `${origin}/join?paid=cancelled&tournament=${encodeURIComponent(tournamentSlug)}`,

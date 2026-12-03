@@ -29,11 +29,11 @@ export async function GET(request: Request) {
   }
 }
 
-// Public User Registration (Join Sweep)
+// Public User Registration / Avatar Update (Join Sweep)
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { tournamentSlug, name, mobile, email } = body;
+    const { tournamentSlug, name, mobile, email, predictedScore, avatarConfig } = body;
 
     if (!tournamentSlug || !name || !String(name).trim()) {
       return NextResponse.json({ error: 'Name and tournament are required.' }, { status: 400 });
@@ -44,6 +44,8 @@ export async function POST(request: Request) {
       name: String(name),
       mobile: String(mobile || ''),
       email: String(email || ''),
+      predictedScore: String(predictedScore || ''),
+      avatarConfig: avatarConfig || null,
     });
 
     return NextResponse.json({ success: true, sweeper });

@@ -11,6 +11,10 @@ export interface SweeperEntry {
   email: string;
   bsb?: string;
   accountNumber?: string;
+  predictedScore?: string;
+  division?: number;
+  sidePotPaid?: boolean;
+  avatarConfig?: Record<string, string> | null;
   tier1: string;
   tier2: string;
   tier3: string;
@@ -140,6 +144,11 @@ export async function ensureSchemaAndSeed(): Promise<void> {
 
     ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS bsb TEXT NOT NULL DEFAULT '';
     ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS account_number TEXT NOT NULL DEFAULT '';
+    ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS predicted_score TEXT NOT NULL DEFAULT '';
+    ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS division INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS side_pot_paid BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_config JSONB DEFAULT NULL;
+    ALTER TABLE sweep_entries ADD COLUMN IF NOT EXISTS avatar_config JSONB DEFAULT NULL;
 
     CREATE TABLE IF NOT EXISTS banter_messages (
       id SERIAL PRIMARY KEY,
@@ -268,7 +277,8 @@ export async function getSweepersByTournament(slug: string): Promise<{ sweepers:
   const db = getPool();
   const res = await db.query(
     `SELECT se.*, COALESCE(NULLIF(se.mobile, ''), u.mobile, '') AS resolved_mobile,
-            COALESCE(NULLIF(se.email, ''), u.email, '') AS resolved_email
+            COALESCE(NULLIF(se.email, ''), u.email, '') AS resolved_email,
+            COALESCE(se.avatar_config, u.avatar_config) AS resolved_avatar
      FROM sweep_entries se
      LEFT JOIN users u ON se.user_id = u.id
      WHERE se.tournament_slug = $1 AND se.sweeper_name <> ''
@@ -288,6 +298,10 @@ export async function getSweepersByTournament(slug: string): Promise<{ sweepers:
       email: r.resolved_email || '',
       bsb: r.bsb || '',
       accountNumber: r.account_number || '',
+      predictedScore: r.predicted_score || '',
+      division: r.division || Math.ceil((r.sweeper_no || 1) / 20),
+      sidePotPaid: Boolean(r.side_pot_paid),
+      avatarConfig: r.resolved_avatar || null,
       tier1: r.tier1 || '',
       tier2: r.tier2 || '',
       tier3: r.tier3 || '',
@@ -334,6 +348,8 @@ export async function registerSweeperEntry(params: {
   name: string;
   mobile: string;
   email: string;
+  predictedScore?: string;
+  avatarConfig?: Record<string, string> | null;
 }): Promise<SweeperEntry> {
   if (!hasDatabaseUrl()) {
     throw new Error('Database not connected. Add DATABASE_URL to enable live registrations.');
@@ -343,6 +359,8 @@ export async function registerSweeperEntry(params: {
   const cleanName = params.name.trim();
   const cleanMobile = params.mobile.trim();
   const cleanEmail = params.email.trim();
+  const cleanPred = (params.predictedScore || '').trim();
+  const avatarJson = params.avatarConfig ? JSON.stringify(params.avatarConfig) : null;
 
   // Check if user already registered in this tournament
   const existingEntry = await db.query(
@@ -356,13 +374,13 @@ export async function registerSweeperEntry(params: {
   if (existingUser.rows.length > 0) {
     userId = existingUser.rows[0].id;
     await db.query(
-      `UPDATE users SET mobile = COALESCE(NULLIF($1, ''), mobile), email = COALESCE(NULLIF($2, ''), email) WHERE id = $3`,
-      [cleanMobile, cleanEmail, userId]
+      `UPDATE users SET mobile = COALESCE(NULLIF($1, ''), mobile), email = COALESCE(NULLIF($2, ''), email), avatar_config = COALESCE($3::jsonb, avatar_config) WHERE id = $4`,
+      [cleanMobile, cleanEmail, avatarJson, userId]
     );
   } else {
     const uRes = await db.query(
-      `INSERT INTO users (name, mobile, email) VALUES ($1, $2, $3) RETURNING id`,
-      [cleanName, cleanMobile, cleanEmail]
+      `INSERT INTO users (name, mobile, email, avatar_config) VALUES ($1, $2, $3, $4::jsonb) RETURNING id`,
+      [cleanName, cleanMobile, cleanEmail, avatarJson]
     );
     userId = uRes.rows[0].id;
   }
@@ -370,14 +388,14 @@ export async function registerSweeperEntry(params: {
   if (existingEntry.rows.length > 0) {
     const row = existingEntry.rows[0];
     await db.query(
-      `UPDATE sweep_entries SET mobile = $1, email = $2, user_id = $3 WHERE id = $4`,
-      [cleanMobile, cleanEmail, userId, row.id]
+      `UPDATE sweep_entries SET mobile = COALESCE(NULLIF($1, ''), mobile), email = COALESCE(NULLIF($2, ''), email), predicted_score = COALESCE(NULLIF($3, ''), predicted_score), avatar_config = COALESCE($4::jsonb, avatar_config), user_id = $5 WHERE id = $6`,
+      [cleanMobile, cleanEmail, cleanPred, avatarJson, userId, row.id]
     );
     const { sweepers } = await getSweepersByTournament(params.tournamentSlug);
     return sweepers.find(s => s.dbId === row.id)!;
   }
 
-  // Find next available sweeper_no (either empty slot or max + 1)
+  // Find next available sweeper_no (either empty slot or max + 1) — unlimited divisions of 20
   const emptySlot = await db.query(
     `SELECT id, sweeper_no FROM sweep_entries WHERE tournament_slug = $1 AND sweeper_name = '' ORDER BY sweeper_no ASC LIMIT 1`,
     [params.tournamentSlug]
@@ -386,9 +404,10 @@ export async function registerSweeperEntry(params: {
   let targetNo: number;
   if (emptySlot.rows.length > 0) {
     targetNo = emptySlot.rows[0].sweeper_no;
+    const division = Math.ceil(targetNo / 20);
     await db.query(
-      `UPDATE sweep_entries SET user_id = $1, sweeper_name = $2, mobile = $3, email = $4 WHERE id = $5`,
-      [userId, cleanName, cleanMobile, cleanEmail, emptySlot.rows[0].id]
+      `UPDATE sweep_entries SET user_id = $1, sweeper_name = $2, mobile = $3, email = $4, predicted_score = $5, avatar_config = $6::jsonb, division = $7 WHERE id = $8`,
+      [userId, cleanName, cleanMobile, cleanEmail, cleanPred, avatarJson, division, emptySlot.rows[0].id]
     );
   } else {
     const maxRes = await db.query(
@@ -396,10 +415,11 @@ export async function registerSweeperEntry(params: {
       [params.tournamentSlug]
     );
     targetNo = maxRes.rows[0].max_no + 1;
+    const division = Math.ceil(targetNo / 20);
     await db.query(
-      `INSERT INTO sweep_entries (tournament_slug, user_id, sweeper_no, sweeper_name, mobile, email)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [params.tournamentSlug, userId, targetNo, cleanName, cleanMobile, cleanEmail]
+      `INSERT INTO sweep_entries (tournament_slug, user_id, sweeper_no, sweeper_name, mobile, email, predicted_score, avatar_config, division)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)`,
+      [params.tournamentSlug, userId, targetNo, cleanName, cleanMobile, cleanEmail, cleanPred, avatarJson, division]
     );
   }
 

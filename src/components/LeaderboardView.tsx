@@ -6,6 +6,8 @@ import { Search, ChevronUp, ChevronDown, User, Users, Download, Trophy, Flame, S
 import { useTheme } from "@/context/ThemeContext";
 import { formatAESTShort } from "@/lib/time";
 import { getPlayerProfile } from "@/lib/player-profiles";
+import { GolfAvatar } from "@/components/GolfAvatar";
+import Link from "next/link";
 
 interface Golfer {
   id: string;
@@ -34,6 +36,8 @@ interface Sweeper {
   tier3: string;
   tier4: string;
   paid: boolean;
+  division?: number;
+  avatarConfig?: any;
 }
 
 type SortKey = "position" | "name" | "owner" | "r1" | "r2" | "r3" | "r4" | "thru" | "score";
@@ -56,6 +60,22 @@ export function LeaderboardView() {
 
   const [lastSynced, setLastSynced] = useState<string>("");
   const [apiTournamentName, setApiTournamentName] = useState<string>("Golf");
+  const [mySweeperName, setMySweeperName] = useState<string>("");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("swingstakes_my_sweeper");
+      if (saved) setMySweeperName(saved);
+    } catch {}
+  }, []);
+
+  const handleSelectMe = (name: string) => {
+    setMySweeperName(name);
+    try {
+      if (name) localStorage.setItem("swingstakes_my_sweeper", name);
+      else localStorage.removeItem("swingstakes_my_sweeper");
+    } catch {}
+  };
 
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
@@ -312,9 +332,35 @@ export function LeaderboardView() {
       .sort((a, b) => a.sum - b.sum);
 
     const bestTeam = teams[0];
+    const worstTeam = teams.length > 1 ? teams[teams.length - 1] : null;
     const leadScore = processedGolfers[0]?.finalScoreVal ?? 0;
-    return { indi1, indi2, bestTeam, leadScore };
-  }, [processedGolfers, sweepers, golfers]);
+
+    // Daily Micro-Prizes
+    const r1Starter = [...processedGolfers].filter(g => g.r1Num > 0).sort((a, b) => a.r1Num - b.r1Num)[0] || null;
+    const biggestCharger = [...processedGolfers].filter(g => (g.movement || 0) > 0).sort((a, b) => (b.movement || 0) - (a.movement || 0))[0] || null;
+
+    // Sweat Meter / H2H Rivalry for Remembered User
+    let mySweat: { rank: number; sum: number; rivalText: string; avatarConfig?: any } | null = null;
+    if (mySweeperName && teams.length > 0) {
+      const idx = teams.findIndex(t => t.name.toLowerCase() === mySweeperName.toLowerCase());
+      if (idx >= 0) {
+        const me = teams[idx];
+        const sw = sweepers.find(s => s.name.toLowerCase() === mySweeperName.toLowerCase());
+        let rivalText = "Tied for the lead!";
+        if (idx === 0 && teams[1]) {
+          const leadBy = teams[1].sum - me.sum;
+          rivalText = leadBy > 0 ? `Leading ${teams[1].name} by ${leadBy} shot${leadBy === 1 ? "" : "s"}!` : `Tied with ${teams[1].name} at the top!`;
+        } else if (idx > 0) {
+          const ahead = teams[idx - 1];
+          const behindBy = me.sum - ahead.sum;
+          rivalText = `${behindBy} shot${behindBy === 1 ? "" : "s"} behind ${ahead.name} (#${idx})`;
+        }
+        mySweat = { rank: idx + 1, sum: me.sum, rivalText, avatarConfig: sw?.avatarConfig };
+      }
+    }
+
+    return { indi1, indi2, bestTeam, worstTeam, leadScore, r1Starter, biggestCharger, mySweat };
+  }, [processedGolfers, sweepers, golfers, mySweeperName]);
 
   if (loading) {
      return <div className="p-12 text-center animate-pulse text-xl">Loading Live Leaderboard...</div>;
@@ -358,6 +404,39 @@ export function LeaderboardView() {
           </div>
         </div>
       )}
+
+      {/* Daily Micro-Prizes & Remember-Me Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-black/25 border border-[var(--border)] rounded-xl px-3 py-2">
+        <div className="flex flex-wrap items-center gap-3">
+          {raceToPot.r1Starter && (
+            <span>⚡ <strong>R1 Low:</strong> {raceToPot.r1Starter.name} ({raceToPot.r1Starter.r1Num})</span>
+          )}
+          {raceToPot.biggestCharger && (
+            <span>📈 <strong>Mover:</strong> {raceToPot.biggestCharger.name} (↑{raceToPot.biggestCharger.movement})</span>
+          )}
+          {raceToPot.worstTeam && (
+            <span>🥄 <strong>Wooden Spoon:</strong> {raceToPot.worstTeam.name} ({raceToPot.worstTeam.sum > 0 ? `+${raceToPot.worstTeam.sum}` : raceToPot.worstTeam.sum})</span>
+          )}
+          {!raceToPot.r1Starter && !raceToPot.biggestCharger && !raceToPot.worstTeam && (
+            <span className="opacity-60">🎯 Daily side-prizes & Wooden Spoon activate once Round 1 tees off.</span>
+          )}
+        </div>
+        {sweepers.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="opacity-60">I am:</span>
+            <select
+              value={mySweeperName}
+              onChange={(e) => handleSelectMe(e.target.value)}
+              className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs outline-none cursor-pointer"
+            >
+              <option value="">Select yourself</option>
+              {sweepers.map((s) => (
+                <option key={s.id} value={s.name}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 mb-6">
         <div>
           <h2 className="text-3xl font-black uppercase tracking-wider mb-2">{isFinal ? "Final Results" : "Live Leaderboard"}</h2>
@@ -434,7 +513,7 @@ export function LeaderboardView() {
                     animate={{ opacity: 1, x: 0 }} 
                     transition={{ delay: i * 0.02 }}
                     onClick={() => setExpandedRow(expandedRow === g.id ? null : g.id)}
-                    className={`hover:bg-green-900/20 cursor-pointer transition-colors ${g.isCut ? "opacity-50" : ""} ${expandedRow === g.id ? "bg-white/5" : ""}`}
+                    className={`hover:bg-green-900/20 cursor-pointer transition-colors ${g.isCut ? "opacity-50" : ""} ${expandedRow === g.id ? "bg-white/5" : ""} ${mySweeperName && g.owner.toLowerCase() === mySweeperName.toLowerCase() ? "bg-[var(--primary)]/10 border-l-4 border-l-[var(--primary)]" : ""}`}
                   >
                     <td className="p-3 md:p-4 text-center font-bold">
                       <div className="flex flex-col items-center justify-center gap-0.5">
@@ -581,12 +660,15 @@ export function LeaderboardView() {
               className={`glass-panel p-6 rounded-xl border-l-[6px] ${idx === 0 && team.teamAggregatePar < 0 ? 'border-l-[var(--primary)]' : 'border-l-[var(--border)]'}`}
             >
               <div className="flex justify-between items-start border-b border-[var(--border)] pb-4 mb-4">
-                <div>
-                  <div className="text-xs uppercase tracking-wider opacity-50 mb-1 flex items-center gap-2">
-                    Pos {idx + 1}
-                    {team.hasCutPlayer && <span className="bg-red-900/80 text-red-100 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">⚠️ Missed Cut</span>}
+                <div className="flex items-center gap-3 min-w-0">
+                  <GolfAvatar name={team.sweeperName} config={sweepers.find(s => s.name === team.sweeperName)?.avatarConfig} size={46} />
+                  <div className="min-w-0">
+                    <div className="text-xs uppercase tracking-wider opacity-50 mb-1 flex items-center gap-2">
+                      Pos {idx + 1}
+                      {team.hasCutPlayer && <span className="bg-red-900/80 text-red-100 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">⚠️ Missed Cut</span>}
+                    </div>
+                    <h3 className="text-xl font-bold truncate">{team.sweeperName}</h3>
                   </div>
-                  <h3 className="text-xl font-bold">{team.sweeperName}</h3>
                 </div>
                 <div className={`text-3xl font-black ${team.teamAggregatePar < 0 ? 'text-[var(--primary)]' : ''}`}>
                   {team.teamAggregateDisplay}
@@ -612,6 +694,29 @@ export function LeaderboardView() {
               </div>
             </motion.div>
           ))}
+        </div>
+      )}
+
+      {/* Sticky My Squad & Sweat Meter Bar */}
+      {mySweeperName && raceToPot.mySweat && (
+        <div className="fixed bottom-3 left-3 right-3 z-40 max-w-2xl mx-auto">
+          <div className="glass-panel bg-[var(--card)]/95 border-2 border-[var(--primary)] rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <GolfAvatar name={mySweeperName} config={raceToPot.mySweat.avatarConfig} size={40} />
+              <div className="min-w-0">
+                <div className="text-xs font-black text-[var(--primary)] truncate">
+                  {mySweeperName} • Team #{raceToPot.mySweat.rank} ({raceToPot.mySweat.sum > 0 ? `+${raceToPot.mySweat.sum}` : raceToPot.mySweat.sum === 0 ? "E" : raceToPot.mySweat.sum})
+                </div>
+                <div className="text-[11px] opacity-80 truncate">🔥 {raceToPot.mySweat.rivalText}</div>
+              </div>
+            </div>
+            <Link
+              href={`/join?sweeper=${encodeURIComponent(mySweeperName)}`}
+              className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-black font-black text-xs shrink-0"
+            >
+              My Card
+            </Link>
+          </div>
         </div>
       )}
     </div>

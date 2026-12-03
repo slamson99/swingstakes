@@ -5,6 +5,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { Settings, BarChart2, Award, DollarSign, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import { SwingstakesLogo } from "@/components/ui/Logo";
 
 const ACTIVE_EVENT_LABELS: Record<string, string> = {
   ausopen: "🇦🇺 Australian Open 2026",
@@ -27,6 +28,7 @@ export function StandardLayout({ children, currentTab, setCurrentTab }: { childr
       <nav className="relative z-10 glass-panel border-b px-3 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 sticky top-0 w-full">
         <div className="flex items-center justify-between gap-2 w-full md:w-auto">
           <div className="flex items-center gap-2.5 min-w-0">
+            <SwingstakesLogo size={32} />
             <h1 className="text-lg sm:text-2xl font-black tracking-tight uppercase shrink-0" style={{ color: "var(--primary)" }}>
               Swingstakes
             </h1>
