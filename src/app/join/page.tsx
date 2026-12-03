@@ -15,6 +15,8 @@ import {
   Share2,
   AlertCircle,
   Sparkles,
+  Info,
+  X,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { PackRevealModal } from "@/components/PackRevealModal";
@@ -85,6 +87,7 @@ function JoinPortalContent() {
   const [customBackup, setCustomBackup] = useState("");
   const [avatarConfig, setAvatarConfig] = useState<AvatarConfig>(DEFAULT_AVATAR);
   const [savingAvatar, setSavingAvatar] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   useEffect(() => {
     if (!selectedName) {
@@ -541,7 +544,16 @@ function JoinPortalContent() {
 
               {!activeSweeper.paid && (
                 <div className="bg-black/25 border border-[var(--border)] rounded-xl p-3 space-y-2">
-                  <p className="text-[10px] uppercase tracking-wider opacity-60 font-bold">Choose Tournament Pass (Includes Stripe Fee)</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-[10px] uppercase tracking-wider opacity-60 font-bold">Choose Tournament Pass (Includes Stripe Fee)</p>
+                    <button
+                      type="button"
+                      onClick={() => setInfoOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:underline"
+                    >
+                      <Info className="w-3.5 h-3.5" /> Prize & Daily Info
+                    </button>
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       { count: 1 as const, label: "This Event", price: "$32" },
@@ -631,6 +643,41 @@ function JoinPortalContent() {
             { tierNum: 1, golferName: activeSweeper.tier1, ...(() => { const g = getGolferLive(activeSweeper.tier1); return { headshot: g?.headshot, flag: g?.flag, score: g?.score, position: g?.position }; })() },
           ]}
         />
+      )}
+
+      {infoOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-panel border border-[var(--border)] rounded-2xl max-w-lg w-full p-6 space-y-4 relative">
+            <button onClick={() => setInfoOpen(false)} className="absolute right-4 top-4 p-1.5 rounded-full bg-white/10 hover:bg-white/20">
+              <X className="w-4 h-4" />
+            </button>
+            <h3 className="text-xl font-black uppercase text-[var(--primary)] flex items-center gap-2">
+              <Info className="w-5 h-5" /> Entry Passes & Daily Events
+            </h3>
+            <div className="space-y-2 text-xs">
+              <div className="bg-black/30 p-3 rounded-xl border border-white/10">
+                <strong className="text-sm text-[var(--primary)]">$32 — Single Event</strong>
+                <p className="opacity-80 mt-0.5">$30 goes into the $600+ Prize Pool ($250 Indi 1st + up to $100 HIO rollover, $100 Runner-Up, $150 Team 1st, $70/$30 HIO) + $2 Stripe & platform fee.</p>
+              </div>
+              <div className="bg-black/30 p-3 rounded-xl border border-white/10">
+                <strong className="text-sm text-[var(--primary)]">$64 — 2 Majors Bundle</strong>
+                <p className="opacity-80 mt-0.5">Locks your spot in 2 consecutive Majors ($1,200+ combined prize pools).</p>
+              </div>
+              <div className="bg-black/30 p-3 rounded-xl border border-white/10">
+                <strong className="text-sm text-[var(--primary)]">$128 — 2027 All 4 Majors Season Pass</strong>
+                <p className="opacity-80 mt-0.5">Locks in Masters, PGA, US Open & The Open 2027 ($2,400+ combined pools) + full 2027 Swingstakes Cup eligibility.</p>
+              </div>
+            </div>
+            <div className="border-t border-[var(--border)] pt-3 space-y-1.5 text-xs">
+              <h4 className="font-bold uppercase tracking-wider text-[var(--primary)]">Daily Events & Side-Pot</h4>
+              <p><strong>⚡ R1 Fast Starter:</strong> Lowest single golfer score in Round 1.</p>
+              <p><strong>📈 Moving Day Charger:</strong> Biggest leaderboard climb (↑) on Saturday.</p>
+              <p><strong>✂️ Cut Survivor:</strong> Best team with all 4 golfers surviving Friday&apos;s cut.</p>
+              <p><strong>🥄 Wooden Spoon:</strong> Worst team score (bragging-rights shame badge!).</p>
+              <p><strong>+$5 Daily Side-Pot (Optional):</strong> Winner-take-all daily low round pool among opted-in players.</p>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -145,12 +145,13 @@ export function PayoutsView() {
   const ENTRY_FEE = 30;
   const TOTAL_SWEEPERS = Math.max(20, participants.length);
   const totalPot = TOTAL_SWEEPERS * ENTRY_FEE;
+  const scale = totalPot / 600;
 
-  const baseWinner = 250;
-  const runnerUp = 100;
-  const teamTotal = 150;
-  const hio1Prize = 70;
-  const hio2Prize = 30;
+  const baseWinner = Math.round(250 * scale);
+  const runnerUp = Math.round(100 * scale);
+  const teamTotal = Math.round(150 * scale);
+  const hio1Prize = Math.round(70 * scale);
+  const hio2Prize = Math.round(30 * scale);
 
   let actualWinnerPrize = baseWinner;
   let rolledOverAmount = 0;

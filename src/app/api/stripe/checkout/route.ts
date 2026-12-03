@@ -12,7 +12,41 @@ function getStripe(): Stripe {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { tournamentSlug, sweeperNo, sweeperName, sweeperNos, sweeperNames, email, bundleCount, includeSidePot } = body;
+    const { tournamentSlug, sweeperNo, sweeperName, sweeperNos, sweeperNames, email, bundleCount, includeSidePot, h2hBetId, h2hRole, h2hAmountCents, h2hDescription } = body;
+
+    const stripe = getStripe();
+    const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+    const currency = (process.env.STRIPE_CURRENCY || 'aud').toLowerCase();
+
+    // H2H Bet Checkout Path
+    if (h2hBetId && h2hRole && h2hAmountCents) {
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        customer_email: email && String(email).includes('@') ? String(email).trim() : undefined,
+        line_items: [
+          {
+            price_data: {
+              currency,
+              unit_amount: Number(h2hAmountCents),
+              product_data: {
+                name: `Swingstakes H2H Bet #${h2hBetId}`,
+                description: h2hDescription || 'Head-to-Head Matchup (Includes Stripe & Admin fee)',
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        metadata: {
+          type: 'h2h',
+          h2hBetId: String(h2hBetId),
+          h2hRole: String(h2hRole),
+          tournamentSlug: String(tournamentSlug || 'ausopen'),
+        },
+        success_url: `${origin}/?tab=banter&h2h=paid`,
+        cancel_url: `${origin}/?tab=banter&h2h=cancelled`,
+      });
+      return NextResponse.json({ url: session.url, sessionId: session.id });
+    }
 
     const nos: string[] = Array.isArray(sweeperNos) && sweeperNos.length > 0
       ? sweeperNos.map(String)
@@ -30,9 +64,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Select at least one sweeper for checkout.' }, { status: 400 });
     }
 
-    const stripe = getStripe();
-    const origin = request.headers.get('origin') || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-    const currency = (process.env.STRIPE_CURRENCY || 'aud').toLowerCase();
     const tournamentsCount = [1, 2, 4].includes(Number(bundleCount)) ? Number(bundleCount) : 1;
     // $32 AUD per tournament ($30 prize pool + $2 Stripe & platform buffer)
     const unitAmountCents = Number(process.env.SWEEP_ENTRY_FEE_CENTS || 3200) * tournamentsCount;

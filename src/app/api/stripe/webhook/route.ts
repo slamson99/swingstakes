@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { markPaidByStripe } from '@/lib/db';
+import { markH2HPaid, markPaidByStripe } from '@/lib/db';
 
 export async function POST(request: Request) {
   const secretKey = process.env.STRIPE_SECRET_KEY;
@@ -27,7 +27,13 @@ export async function POST(request: Request) {
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object as Stripe.Checkout.Session;
-    const { tournamentSlug, sweeperNo, sweeperNos } = session.metadata || {};
+    const { type, h2hBetId, h2hRole, tournamentSlug, sweeperNo, sweeperNos } = session.metadata || {};
+
+    if (type === 'h2h' && h2hBetId && (h2hRole === 'proposer' || h2hRole === 'target')) {
+      await markH2HPaid(Number(h2hBetId), h2hRole);
+      console.log(`[Stripe Webhook] Marked H2H Bet #${h2hBetId} (${h2hRole}) as PAID.`);
+      return NextResponse.json({ received: true });
+    }
 
     let parsedNos: string[] = [];
     if (sweeperNos) {

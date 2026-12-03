@@ -103,16 +103,6 @@ export function GolfAvatar({ name, config, size = 64, showCabinet = false, class
       {/* Polo Collar */}
       <polygon points="58,95 70,110 82,95" fill={shirt.collar} />
 
-      {/* Golf Glove (raised hand wave) */}
-      {cfg.glove !== "none" && (
-        <g transform="translate(106, 108)">
-          <circle cx="0" cy="0" r="9" fill={GLOVE_COLORS[cfg.glove]} stroke="#94a3b8" strokeWidth="1" />
-          <line x1="-3" y1="-8" x2="-3" y2="-13" stroke={GLOVE_COLORS[cfg.glove]} strokeWidth="2.5" strokeLinecap="round" />
-          <line x1="1" y1="-8" x2="1" y2="-14" stroke={GLOVE_COLORS[cfg.glove]} strokeWidth="2.5" strokeLinecap="round" />
-          <line x1="5" y1="-7" x2="5" y2="-12" stroke={GLOVE_COLORS[cfg.glove]} strokeWidth="2.5" strokeLinecap="round" />
-        </g>
-      )}
-
       {/* Neck & Head */}
       <rect x="61" y="82" width="18" height="16" rx="6" fill={cfg.skin} />
       {cfg.hair === "ponytail" && <ellipse cx="96" cy="68" rx="10" ry="18" fill="#3b2314" />}

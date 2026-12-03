@@ -161,7 +161,7 @@ export function AvatarCustomizer({ name, config, onChange, onSave, saving }: Ava
           </div>
 
           {/* Glasses */}
-          <div>
+          <div className={config.gender === "female" ? "col-span-2" : ""}>
             <label className="text-[10px] uppercase opacity-60 block mb-1">Glasses</label>
             <select
               value={config.glasses}
@@ -169,18 +169,6 @@ export function AvatarCustomizer({ name, config, onChange, onSave, saving }: Ava
               className="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs capitalize"
             >
               {GLASSES_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </div>
-
-          {/* Glove */}
-          <div>
-            <label className="text-[10px] uppercase opacity-60 block mb-1">Golf Glove</label>
-            <select
-              value={config.glove}
-              onChange={(e) => onChange({ ...config, glove: e.target.value as AvatarConfig["glove"] })}
-              className="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs capitalize"
-            >
-              {GLOVE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
             </select>
           </div>
 

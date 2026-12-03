@@ -58,6 +58,22 @@ export interface BanterMessage {
   createdAt: string;
 }
 
+export interface H2HBet {
+  id: number;
+  tournamentSlug: string;
+  proposerName: string;
+  targetName: string;
+  betType: 'team' | 'golfer';
+  proposerPick: string;
+  targetPick: string;
+  stakeCents: number;
+  chargeCents: number;
+  status: string;
+  proposerPaid: boolean;
+  targetPaid: boolean;
+  createdAt: string;
+}
+
 const TOURNAMENT_DEFAULTS: TournamentConfig[] = [
   {
     slug: 'masters', name: 'Masters 2026', year: 2026, entryFeeCents: 3000, maxSweepers: 20, hioCount: 1, isActive: false,
@@ -156,6 +172,22 @@ export async function ensureSchemaAndSeed(): Promise<void> {
       author_name TEXT NOT NULL,
       message TEXT NOT NULL,
       reactions JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS h2h_bets (
+      id SERIAL PRIMARY KEY,
+      tournament_slug TEXT NOT NULL REFERENCES tournaments(slug) ON DELETE CASCADE,
+      proposer_name TEXT NOT NULL,
+      target_name TEXT NOT NULL,
+      bet_type TEXT NOT NULL DEFAULT 'team',
+      proposer_pick TEXT NOT NULL,
+      target_pick TEXT NOT NULL,
+      stake_cents INTEGER NOT NULL,
+      charge_cents INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_payment',
+      proposer_paid BOOLEAN NOT NULL DEFAULT FALSE,
+      target_paid BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -632,6 +664,92 @@ export async function getDraftVideos(tournamentSlug: string): Promise<Record<str
   const db = getPool();
   const res = await db.query(`SELECT draft_videos FROM tournaments WHERE slug = $1 LIMIT 1`, [tournamentSlug]);
   return res.rows[0]?.draft_videos || {};
+}
+
+export async function getH2HBets(tournamentSlug: string): Promise<H2HBet[]> {
+  if (!hasDatabaseUrl()) return [];
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `SELECT * FROM h2h_bets WHERE tournament_slug = $1 ORDER BY created_at DESC LIMIT 40`,
+    [tournamentSlug]
+  );
+  return res.rows.map(r => ({
+    id: r.id,
+    tournamentSlug: r.tournament_slug,
+    proposerName: r.proposer_name,
+    targetName: r.target_name,
+    betType: r.bet_type === 'golfer' ? 'golfer' : 'team',
+    proposerPick: r.proposer_pick,
+    targetPick: r.target_pick,
+    stakeCents: r.stake_cents,
+    chargeCents: r.charge_cents,
+    status: r.status,
+    proposerPaid: Boolean(r.proposer_paid),
+    targetPaid: Boolean(r.target_paid),
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+export async function createH2HBet(params: {
+  tournamentSlug: string;
+  proposerName: string;
+  targetName: string;
+  betType: 'team' | 'golfer';
+  proposerPick: string;
+  targetPick: string;
+  stakeCents: number;
+  chargeCents: number;
+}): Promise<H2HBet> {
+  if (!hasDatabaseUrl()) throw new Error('Database not connected');
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  const res = await db.query(
+    `INSERT INTO h2h_bets (tournament_slug, proposer_name, target_name, bet_type, proposer_pick, target_pick, stake_cents, charge_cents, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending_payment')
+     RETURNING *`,
+    [params.tournamentSlug, params.proposerName, params.targetName, params.betType, params.proposerPick, params.targetPick, params.stakeCents, params.chargeCents]
+  );
+  const r = res.rows[0];
+  return {
+    id: r.id,
+    tournamentSlug: r.tournament_slug,
+    proposerName: r.proposer_name,
+    targetName: r.target_name,
+    betType: r.bet_type,
+    proposerPick: r.proposer_pick,
+    targetPick: r.target_pick,
+    stakeCents: r.stake_cents,
+    chargeCents: r.charge_cents,
+    status: r.status,
+    proposerPaid: false,
+    targetPaid: false,
+    createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
+export async function markH2HPaid(h2hId: number, role: 'proposer' | 'target'): Promise<void> {
+  if (!hasDatabaseUrl()) return;
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  if (role === 'proposer') {
+    await db.query(
+      `UPDATE h2h_bets SET proposer_paid = TRUE, status = CASE WHEN target_paid THEN 'accepted' ELSE 'open' END WHERE id = $1`,
+      [h2hId]
+    );
+  } else {
+    await db.query(
+      `UPDATE h2h_bets SET target_paid = TRUE, status = CASE WHEN proposer_paid THEN 'accepted' ELSE status END WHERE id = $1`,
+      [h2hId]
+    );
+  }
+}
+
+export async function declineH2HBet(h2hId: number): Promise<void> {
+  if (!hasDatabaseUrl()) return;
+  await ensureSchemaAndSeed();
+  const db = getPool();
+  await db.query(`UPDATE h2h_bets SET status = 'declined' WHERE id = $1`, [h2hId]);
 }
 
 export async function saveDraftVideo(tournamentSlug: string, tier: string, url: string): Promise<Record<string, string>> {
