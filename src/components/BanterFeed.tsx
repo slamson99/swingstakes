@@ -80,6 +80,7 @@ export function BanterFeed() {
   const [authorName, setAuthorName] = useState("");
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
 
   // H2H Builder state
   const [betType, setBetType] = useState<"team" | "golfer">("team");
@@ -285,6 +286,30 @@ export function BanterFeed() {
     window.open(`https://wa.me/?text=${encodeURIComponent(payload)}`, "_blank", "noopener,noreferrer");
   };
 
+  const handleTextChange = (val: string) => {
+    setText(val);
+    const match = val.match(/@([a-zA-Z0-9 _-]*)$/);
+    setMentionQuery(match ? match[1].toLowerCase() : null);
+  };
+
+  const insertMention = (name: string) => {
+    setText((prev) => prev.replace(/@([a-zA-Z0-9 _-]*)$/, `@${name} `));
+    setMentionQuery(null);
+  };
+
+  const renderMessageWithMentions = (msgText: string) => {
+    const parts = msgText.split(/(@[A-Za-z0-9_]+(?:\s[A-Za-z0-9_]+)?)/g);
+    return parts.map((part, i) =>
+      part.startsWith("@") ? (
+        <span key={i} className="text-[var(--primary)] font-bold bg-[var(--primary)]/10 px-1 rounded">
+          {part}
+        </span>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      )
+    );
+  };
+
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-16">
       {/* Live Course Commentary & X.com Highlights */}
@@ -457,7 +482,34 @@ export function BanterFeed() {
             {sweepers.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
             <option value="Commissioner">Commissioner</option>
           </select>
-          <input type="text" required value={text} onChange={(e) => setText(e.target.value)} placeholder="Drop some course banter or roast a mate..." className="sm:col-span-2 bg-black/20 border border-[var(--border)] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]" />
+          <div className="sm:col-span-2 relative">
+            <input
+              type="text"
+              required
+              value={text}
+              onChange={(e) => handleTextChange(e.target.value)}
+              placeholder="Drop banter or type @ to tag a mate..."
+              className="w-full bg-black/20 border border-[var(--border)] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
+            />
+            {mentionQuery !== null && (
+              <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-[var(--card)] border border-[var(--primary)] rounded-xl shadow-2xl max-h-40 overflow-y-auto">
+                {sweepers
+                  .filter((s) => s.name.toLowerCase().includes(mentionQuery))
+                  .slice(0, 6)
+                  .map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => insertMention(s.name)}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-[var(--primary)]/20 flex items-center gap-2"
+                    >
+                      <GolfAvatar name={s.name} config={s.avatarConfig} size={22} />
+                      <span className="font-bold">@{s.name}</span>
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
@@ -487,7 +539,7 @@ export function BanterFeed() {
                   <ExternalLink className="w-3 h-3" /> WhatsApp
                 </button>
               </div>
-              <p className="text-sm leading-relaxed">{m.message}</p>
+              <p className="text-sm leading-relaxed">{renderMessageWithMentions(m.message)}</p>
               <div className="flex items-center gap-2">
                 {EMOJIS.map((emoji) => {
                   const count = m.reactions?.[emoji] || 0;

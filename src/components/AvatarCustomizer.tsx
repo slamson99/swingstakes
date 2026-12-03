@@ -37,7 +37,7 @@ export function AvatarCustomizer({ name, config, onChange, onSave, saving }: Ava
           </h3>
           <p className="text-[11px] opacity-60">
             {trophies.length > 0
-              ? `🏆 ${trophies.length} career trophy${trophies.length > 1 ? "ies" : ""} unlocked behind your avatar!`
+              ? `🏆 ${trophies.length} career ${trophies.length === 1 ? "trophy" : "trophies"} unlocked behind your avatar!`
               : "Win a Major or Team prize to stock your Trophy Cabinet!"}
           </p>
         </div>

@@ -71,28 +71,72 @@ export function getDeterministicAvatar(name: string): AvatarConfig {
 export interface TrophyItem {
   type: "major" | "team" | "runner";
   label: string;
+  year: string;
+  major: string;
+  detail: string;
+}
+
+const IDENTITY_ALIASES: Record<string, string[]> = {
+  "david s": ["david (scottie)", "sellers", "david s", "sellers squad"],
+  "david p": ["david no parrs", "david no-parrs", "david p"],
+  "samson": ["bobby", "samson"],
+  "gary spilkin": ["gary spilkin", "gaz", "spaun spilkin"],
+  "matty v": ["matty v", "money matt", "matty money"],
+  "steve": ["steve"],
+  "aidan": ["aidan", "aidos"],
+  "mark": ["mark"],
+  "jonti": ["jonti"],
+  "alexa baron": ["alexa baron"],
+};
+
+function matchesPerson(fieldVal: string, personName: string): boolean {
+  const f = (fieldVal || "").trim().toLowerCase();
+  const p = (personName || "").trim().toLowerCase();
+  if (!f || !p) return false;
+
+  // Find canonical alias list if person matches a known key
+  for (const [canon, aliases] of Object.entries(IDENTITY_ALIASES)) {
+    if (p.includes(canon) || aliases.some((a) => p.includes(a))) {
+      return aliases.some((a) => f.includes(a));
+    }
+  }
+
+  const firstWord = p.split(/\s+/)[0];
+  return firstWord.length >= 3 && f.includes(firstWord);
 }
 
 export function getPlayerTrophies(name: string): TrophyItem[] {
-  const clean = (name || "").trim().toLowerCase();
+  const clean = (name || "").trim();
   if (!clean || clean.length < 2) return [];
-  const firstWord = clean.split(/\s+/)[0];
-  if (firstWord.length < 3) return [];
 
   const trophies: TrophyItem[] = [];
   for (const hof of mockHallOfFame) {
-    const indi = (hof.indiWinner || "").toLowerCase();
-    const team = (hof.teamWinner || "").toLowerCase();
-    const run = (hof.indiRunner || "").toLowerCase();
-
-    if (indi.includes(firstWord)) {
-      trophies.push({ type: "major", label: `${hof.year} ${hof.major} Indi Champ` });
+    if (matchesPerson(hof.indiWinner || "", clean)) {
+      trophies.push({
+        type: "major",
+        label: `${hof.year} ${hof.major} Indi Champ`,
+        year: hof.year,
+        major: hof.major,
+        detail: hof.indiWinner,
+      });
     }
-    if (team.includes(firstWord)) {
-      trophies.push({ type: "team", label: `${hof.year} ${hof.major} Team Champ` });
+    if (matchesPerson(hof.teamWinner || "", clean)) {
+      trophies.push({
+        type: "team",
+        label: `${hof.year} ${hof.major} Team Champ`,
+        year: hof.year,
+        major: hof.major,
+        detail: hof.teamWinner,
+      });
     }
-    if (run.includes(firstWord)) {
-      trophies.push({ type: "runner", label: `${hof.year} ${hof.major} Runner-Up` });
+    if (matchesPerson(hof.indiRunner || "", clean)) {
+      trophies.push({
+        type: "runner",
+        label: `${hof.year} ${hof.major} Runner-Up`,
+        year: hof.year,
+        major: hof.major,
+        detail: hof.indiRunner,
+      });
     }
   }
   return trophies;
